@@ -901,7 +901,12 @@ var MinerUToZotero = {
         if (match) pageIndex = parseInt(match[1], 10);
       }
       let color = MinerUToZoteroCore.sanitizeHighlightColor(annotation.annotationColor);
-      highlights.push({ text, color, pageIndex, sortIndex });
+      let highlight = { text, color, pageIndex, sortIndex };
+      let comment = String(annotation.annotationComment || "").trim();
+      let key = String(annotation.key || "").trim();
+      if (comment) highlight.comment = comment;
+      if (key) highlight.key = key;
+      highlights.push(highlight);
     }
     return highlights.sort((a, b) => a.sortIndex.localeCompare(b.sortIndex));
   },

@@ -104,8 +104,10 @@ test("collects only PDF highlights and reads their page positions", () => {
   const attachment = {
     getAnnotations: () => [
       {
+        key: "SECOND01",
         annotationType: "highlight",
         annotationText: "Second",
+        annotationComment: "Second note",
         annotationColor: "#5FB236",
         annotationPosition: JSON.stringify({ pageIndex: 2 }),
         annotationSortIndex: "00002|000002"
@@ -117,6 +119,7 @@ test("collects only PDF highlights and reads their page positions", () => {
         annotationSortIndex: "00000|000001"
       },
       {
+        key: "FIRST001",
         annotationType: "highlight",
         annotationText: "First",
         annotationColor: "invalid",
@@ -128,8 +131,14 @@ test("collects only PDF highlights and reads their page positions", () => {
   assert.deepEqual(
     JSON.parse(JSON.stringify(plugin.collectPDFHighlights(attachment))),
     [
-      { text: "First", color: "#ffd400", pageIndex: 0, sortIndex: "00000|000002" },
-      { text: "Second", color: "#5fb236", pageIndex: 2, sortIndex: "00002|000002" }
+      {
+        text: "First", color: "#ffd400", pageIndex: 0,
+        sortIndex: "00000|000002", key: "FIRST001"
+      },
+      {
+        text: "Second", color: "#5fb236", pageIndex: 2,
+        sortIndex: "00002|000002", comment: "Second note", key: "SECOND01"
+      }
     ]
   );
 });

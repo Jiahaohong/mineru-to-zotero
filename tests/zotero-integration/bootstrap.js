@@ -1,5 +1,5 @@
 const TARGET_ID = "mineru-to-zotero@example.com";
-const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.20.xpi";
+const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.21.xpi";
 const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-31";
 const RESULT_PATH = TEST_ROOT + "/results.json";
 
@@ -77,7 +77,7 @@ async function runTests() {
   let addon;
   await check("AddonManager installs and activates XPI", async () => {
     addon = await installTarget();
-    assert(addon.version === "0.1.20", "Unexpected installed version: " + addon.version);
+    assert(addon.version === "0.1.21", "Unexpected installed version: " + addon.version);
   });
 
   let { win, plugin } = await waitForTarget();
@@ -102,11 +102,13 @@ async function runTests() {
     parentItemID: parent.id,
     contentType: "application/pdf"
   });
+  let firstHighlightKey = Zotero.DataObjectUtilities.generateKey();
+  let citationHighlightKey = Zotero.DataObjectUtilities.generateKey();
   await Zotero.Annotations.saveFromJSON(pdf, {
-    key: Zotero.DataObjectUtilities.generateKey(),
+    key: firstHighlightKey,
     type: "highlight",
     text: "MinerU Zotero Integration Test 2026",
-    comment: "",
+    comment: "核心结论",
     color: "#ffd400",
     pageLabel: "1",
     sortIndex: "00000|000001|00000",
@@ -114,10 +116,10 @@ async function runTests() {
     tags: []
   });
   await Zotero.Annotations.saveFromJSON(pdf, {
-    key: Zotero.DataObjectUtilities.generateKey(),
+    key: citationHighlightKey,
     type: "highlight",
     text: "Attention Residuals [57]",
-    comment: "",
+    comment: "相关架构引用",
     color: "#ffd400",
     pageLabel: "1",
     sortIndex: "00000|000002|00000",
@@ -131,6 +133,8 @@ async function runTests() {
     assert(highlights[0].text === "MinerU Zotero Integration Test 2026", "Highlight text changed");
     assert(highlights[0].color === "#ffd400", "PDF highlight color was not read");
     assert(highlights[0].pageIndex === 0, "Highlight page index was not read");
+    assert(highlights[0].comment === "核心结论", "PDF highlight comment was not read");
+    assert(highlights[0].key === firstHighlightKey, "PDF highlight key was not preserved");
     assert(highlights[1].text === "Attention Residuals [57]",
       "Bracketed citation highlighter was not collected");
     let outline = await plugin.getPDFOutline(pdf);
@@ -249,6 +253,11 @@ async function runTests() {
       "Bracketed citation was split into invalid Markdown highlight markup");
     assert(markdown.includes("background-color: #ffd400;"),
       "Parsed Markdown did not preserve the PDF highlight color");
+    assert(markdown.includes(`[^zotero-highlight-${firstHighlightKey.toLowerCase()}]`)
+      && markdown.includes(`[^zotero-highlight-${firstHighlightKey.toLowerCase()}]: 核心结论`),
+      "Parsed Markdown did not link the highlight to its comment footnote");
+    assert(markdown.includes(`[^zotero-highlight-${citationHighlightKey.toLowerCase()}]: 相关架构引用`),
+      "Parsed Markdown lost the citation highlight comment");
     assert(await IOUtils.exists(PathUtils.join(PathUtils.parent(resultPath), "Paper-1.png")), "Stored image missing beside Markdown");
     let pageMapPath = PathUtils.join(PathUtils.parent(resultPath), "mineru-pages.json");
     assert(await IOUtils.exists(pageMapPath), "MinerU page map sidecar was not saved in Zotero storage");
@@ -280,6 +289,10 @@ async function runTests() {
     assert(highlightMarkdown.includes(marked("Attention Residuals [57]", "#ffd400"))
       && !highlightMarkdown.includes("[<mark"),
       "Highlight-only Markdown corrupted a bracketed citation");
+    assert(highlightMarkdown.includes(`${marked("MinerU Zotero Integration Test 2026", "#ffd400")}\n\n**注释：** 核心结论`),
+      "Highlight-only Markdown did not place the comment after its highlight");
+    assert(highlightMarkdown.includes(`${marked("Attention Residuals [57]", "#ffd400")}\n\n**注释：** 相关架构引用`),
+      "Highlight-only Markdown lost the citation highlight comment");
     assert(!highlightMarkdown.includes("MinerU Zotero Integratlon Test 2026"),
       "Parsed body paragraph leaked into highlight-only Markdown");
     let externalHighlight = PathUtils.join(exportRoot, "Notes", "Paper", "Highlight - Paper.md");
@@ -299,11 +312,12 @@ async function runTests() {
   });
 
   await check("existing Markdown incrementally syncs highlights without a modal or parser call", async () => {
+    let incrementalHighlightKey = Zotero.DataObjectUtilities.generateKey();
     await Zotero.Annotations.saveFromJSON(pdf, {
-      key: Zotero.DataObjectUtilities.generateKey(),
+      key: incrementalHighlightKey,
       type: "highlight",
       text: "Incremental Highlight Added Later",
-      comment: "",
+      comment: "增量注释",
       color: "#5fb236",
       pageLabel: "1",
       sortIndex: "00000|000003|00000",
@@ -348,6 +362,8 @@ async function runTests() {
         "New highlight was not incrementally added to Highlight Markdown");
       assert(markdown.includes(marked("Incremental Highlight Added Later", "#5fb236")),
         "Highlight Markdown did not preserve the green PDF highlight color");
+      assert(markdown.includes(`${marked("Incremental Highlight Added Later", "#5fb236")}\n\n**注释：** 增量注释`),
+        "Incremental Highlight Markdown did not place the comment after its highlight");
       let externalMain = await IOUtils.readUTF8(
         PathUtils.join(exportRoot, "Notes", "Paper", "Parsed - Paper.md"));
       let externalHighlight = await IOUtils.readUTF8(
