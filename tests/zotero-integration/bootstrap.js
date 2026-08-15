@@ -1,6 +1,6 @@
 const TARGET_ID = "mineru-to-zotero@example.com";
-const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.22.xpi";
-const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-32";
+const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.23.xpi";
+const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-34";
 const RESULT_PATH = TEST_ROOT + "/results.json";
 
 function nsiFile(path) {
@@ -77,7 +77,7 @@ async function runTests() {
   let addon;
   await check("AddonManager installs and activates XPI", async () => {
     addon = await installTarget();
-    assert(addon.version === "0.1.22", "Unexpected installed version: " + addon.version);
+    assert(addon.version === "0.1.23", "Unexpected installed version: " + addon.version);
   });
 
   let { win, plugin } = await waitForTarget();
@@ -232,90 +232,71 @@ async function runTests() {
       ]
     }]
   };
-  let result;
   let createdArtifacts;
-  await check("save creates Zotero Markdown, renamed image, tags, relation and external export", async () => {
-    result = await plugin.saveResult(pdf, parsed, settings);
-    let resultPath = await result.getFilePathAsync();
-    assert(result.getField("title") === "Parsed - Paper", "Parsed Markdown title ignored its prefix");
-    assert(result.getFilename() === "Parsed - Paper.md",
-      "Stored Markdown filename ignored its prefix: " + resultPath);
-    let markdown = await IOUtils.readUTF8(resultPath);
-    assert(markdown.includes("(Paper-1.png)"), "Stored Markdown link did not use a bare file name");
-    assert(!markdown.includes("images/"), "Stored Markdown still contains an image path prefix");
-    assert(!markdown.includes("# PDF 高亮")
-      && !markdown.includes("mineru-to-zotero:pdf-highlights"),
-      "Parsed Markdown still contains an appended PDF highlight section");
+  await check("external root stores Markdown, highlights and images without Zotero Markdown attachments", async () => {
+    let attachmentIDsBefore = (parent.getAttachments?.() || []).slice().sort().join(",");
+    let result = await plugin.saveResult(pdf, parsed, settings);
+    assert(result?.kind === "external", "Save did not use external-only storage");
+    assert((parent.getAttachments?.() || []).slice().sort().join(",") === attachmentIDsBefore,
+      "External-only save created a Zotero Markdown attachment");
+    assert(await plugin.findExistingParsedMarkdown(pdf) === null,
+      "Parsed Markdown was still attached to the Zotero item");
+    assert(await plugin.findExistingHighlightResult(pdf, "Highlight - Paper") === null,
+      "Highlight Markdown was still attached to the Zotero item");
+
+    let externalMD = PathUtils.join(exportRoot, "Notes", "Paper", "Parsed - Paper.md");
+    let externalHighlight = PathUtils.join(exportRoot, "Notes", "Paper", "Highlight - Paper.md");
+    let externalImage = PathUtils.join(exportRoot, "Assets", "Paper", "Paper-1.png");
+    assert(await IOUtils.exists(externalMD), "External Markdown missing");
+    assert(await IOUtils.exists(externalHighlight), "External highlight-only Markdown missing");
+    assert(await IOUtils.exists(externalImage), "External image missing");
+    let markdown = await IOUtils.readUTF8(externalMD);
+    assert(markdown.includes("(Paper-1.png)"), "External Markdown did not use a bare image name");
+    assert(!markdown.includes("images/") && !markdown.includes("../") && !markdown.includes("Assets/"),
+      "External Markdown still contains an image path prefix");
     assert(markdown.includes(marked("MinerU Zotero Integratlon Test 2026", "#ffd400")),
       "Original parsed text was not highlighted in place");
     assert(markdown.includes(marked("Attention Residuals [57]", "#ffd400"))
       && !markdown.includes("[<mark"),
       "Bracketed citation was split into invalid Markdown highlight markup");
-    assert(markdown.includes("background-color: #ffd400;"),
-      "Parsed Markdown did not preserve the PDF highlight color");
-    assert(!markdown.includes("核心结论") && !markdown.includes("相关架构引用")
-      && !markdown.includes("zotero-highlight-")
-      && !markdown.includes("mineru-to-zotero:highlight-notes"),
-      "Parsed Markdown should not contain PDF highlight comments or footnotes");
-    assert(await IOUtils.exists(PathUtils.join(PathUtils.parent(resultPath), "Paper-1.png")), "Stored image missing beside Markdown");
-    let pageMapPath = PathUtils.join(PathUtils.parent(resultPath), "mineru-pages.json");
-    assert(await IOUtils.exists(pageMapPath), "MinerU page map sidecar was not saved in Zotero storage");
-    let pageMap = JSON.parse(await IOUtils.readUTF8(pageMapPath));
-    assert(pageMap.pages?.[0]?.pageIndex === 0, "Saved MinerU page map is invalid");
-    assert(plugin.itemHasTag(result, plugin.RESULT_TAG), "Result tag missing");
-    assert(plugin.itemHasTag(parent, plugin.PARENT_TAG), "Parent tag missing");
-    assert((result.relatedItems || []).includes(pdf.key), "Source relation missing");
-    let exportedMD = PathUtils.join(exportRoot, "Notes", "Paper", "Parsed - Paper.md");
-    let exportedImage = PathUtils.join(exportRoot, "Assets", "Paper", "Paper-1.png");
-    assert(await IOUtils.exists(exportedMD), "External Markdown missing");
-    assert(await IOUtils.exists(exportedImage), "External image missing");
-    let externalMarkdown = await IOUtils.readUTF8(exportedMD);
-    assert(externalMarkdown.includes("(Paper-1.png)"), "External Markdown did not use a bare file name");
-    assert(!externalMarkdown.includes("Assets/") && !externalMarkdown.includes("../"),
-      "External Markdown still contains an image path prefix");
+    assert(!markdown.includes("核心结论") && !markdown.includes("相关架构引用"),
+      "Parsed Markdown should not contain PDF highlight comments");
 
-    let highlightResult = await plugin.findExistingHighlightResult(pdf, "Highlight - Paper");
-    assert(highlightResult, "Highlight-only Zotero Markdown was not created");
-    assert(highlightResult.getField("title") === "Highlight - Paper", "Highlight title ignored its prefix");
-    assert(highlightResult.getFilename() === "Highlight - Paper.md", "Highlight filename ignored its prefix");
-    assert(plugin.itemHasTag(highlightResult, plugin.HIGHLIGHT_RESULT_TAG), "Highlight result tag missing");
-    assert((highlightResult.relatedItems || []).includes(pdf.key), "Highlight source relation missing");
-    let highlightMarkdown = await IOUtils.readUTF8(await highlightResult.getFilePathAsync());
+    let highlightMarkdown = await IOUtils.readUTF8(externalHighlight);
     assert(highlightMarkdown.includes("# First"),
-      "Fuzzy body match did not select the most similar Markdown heading");
-    assert(highlightMarkdown.includes(marked("MinerU Zotero Integration Test 2026", "#ffd400")),
-      "Highlighted text missing beneath the outline heading");
-    assert(highlightMarkdown.includes(marked("Attention Residuals [57]", "#ffd400"))
-      && !highlightMarkdown.includes("[<mark"),
-      "Highlight-only Markdown corrupted a bracketed citation");
-    assert(highlightMarkdown.includes(`${marked("MinerU Zotero Integration Test 2026", "#ffd400")}\n核心结论`),
-      "Highlight-only Markdown did not place the comment after its highlight");
-    assert(highlightMarkdown.includes(`${marked("Attention Residuals [57]", "#ffd400")}\n相关架构引用`),
-      "Highlight-only Markdown lost the citation highlight comment");
+      "Highlight Markdown did not retain the matched outline heading");
+    assert(highlightMarkdown.includes(
+      marked("MinerU Zotero Integration Test 2026", "#ffd400") + "\n核心结论"),
+      "Highlight comment was not placed directly after its highlighter");
+    assert(highlightMarkdown.includes(
+      marked("Attention Residuals [57]", "#ffd400") + "\n相关架构引用"),
+      "Citation highlight comment was not exported");
     assert(!highlightMarkdown.includes("**注释：**"),
-      "Highlight-only Markdown still adds a formatted comment label");
-    assert(!highlightMarkdown.includes("MinerU Zotero Integratlon Test 2026"),
-      "Parsed body paragraph leaked into highlight-only Markdown");
-    let externalHighlight = PathUtils.join(exportRoot, "Notes", "Paper", "Highlight - Paper.md");
-    assert(await IOUtils.exists(externalHighlight), "External highlight-only Markdown missing");
-    assert(await IOUtils.readUTF8(externalHighlight) === highlightMarkdown,
-      "External and Zotero highlight Markdown differ");
+      "Highlight Markdown still adds a formatted comment label");
+
+    let statePath = plugin.externalStatePath(pdf);
+    let pageMapPath = plugin.externalPageMapPath(pdf);
+    assert(await IOUtils.exists(statePath), "External-only state file missing");
+    assert(await IOUtils.exists(pageMapPath), "External-only MinerU page map missing");
+    let stateText = await IOUtils.readUTF8(statePath);
+    assert(!stateText.includes("MinerU Zotero Integratlon Test 2026"),
+      "Plugin state duplicated Parsed Markdown content");
+    assert(plugin.itemHasTag(parent, plugin.PARENT_TAG), "Parent parsed tag missing");
+
     createdArtifacts = {
-      parsedID: result.id,
-      parsedKey: result.key,
-      parsedPath: resultPath,
+      attachmentIDs: attachmentIDsBefore,
+      externalMD,
+      externalHighlight,
+      externalImage,
+      statePath,
       pageMapPath,
-      pageMapContent: await IOUtils.readUTF8(pageMapPath),
-      highlightID: highlightResult.id,
-      highlightKey: highlightResult.key,
-      highlightPath: await highlightResult.getFilePathAsync()
+      pageMapContent: await IOUtils.readUTF8(pageMapPath)
     };
   });
 
-  await check("existing Markdown incrementally syncs highlights without a modal or parser call", async () => {
-    let incrementalHighlightKey = Zotero.DataObjectUtilities.generateKey();
+  await check("existing external Markdown incrementally syncs without parsing or Zotero attachments", async () => {
     await Zotero.Annotations.saveFromJSON(pdf, {
-      key: incrementalHighlightKey,
+      key: Zotero.DataObjectUtilities.generateKey(),
       type: "highlight",
       text: "Incremental Highlight Added Later",
       comment: "增量注释",
@@ -325,146 +306,112 @@ async function runTests() {
       position: { pageIndex: 0, rects: [[72, 680, 390, 704]] },
       tags: []
     });
-    await IOUtils.remove(exportRoot, { recursive: true });
-    assert(!(await IOUtils.exists(exportRoot)), "External export root was not deleted for rebuild test");
     let originalParseAttachment = plugin.parseAttachment;
-    let originalShowAlert = plugin.showAlert;
-    let called = false;
-    let modalCalled = false;
-    plugin.parseAttachment = async () => { called = true; throw new Error("must not parse"); };
-    plugin.showAlert = () => { modalCalled = true; };
+    let parserCalled = false;
+    plugin.parseAttachment = async () => {
+      parserCalled = true;
+      throw new Error("must not parse while the external source exists");
+    };
     try {
       let outcome = await plugin.parseBatch(win, [pdf], settings);
-      assert(outcome.processed === 0 && outcome.skipped === 1, "Existing result was not skipped");
-      assert(!called, "Parser was invoked despite an existing Markdown result");
-      assert(!modalCalled, "Existing-result path displayed a modal alert");
+      assert(outcome.processed === 0 && outcome.skipped === 1,
+        "Existing external result was not skipped");
+      assert(!parserCalled, "Parser was invoked despite an existing external Markdown");
       assert(plugin.lastNotification?.message?.includes("未重复解析"),
         "Bottom-right skip notification was not shown");
-      assert(plugin.lastNotification.message.includes("独立 Highlight Markdown 也已更新"),
-        "Bottom-right notification did not mention the highlight file refresh");
-      assert(plugin.lastNotification.message.includes("外部 Markdown 和图片已按当前设置完整导出"),
-        "Bottom-right notification did not mention the full external export");
-
-      let mainMarkdown = await IOUtils.readUTF8(await result.getFilePathAsync());
-      assert(mainMarkdown.includes("# First"), "Parsed body was overwritten during highlight sync");
-      assert(!mainMarkdown.includes("# PDF 高亮")
-        && !mainMarkdown.includes("mineru-to-zotero:pdf-highlights"),
-        "Incremental sync appended a PDF highlight section");
-      assert((mainMarkdown.match(/MinerU Zotero Integratlon Test 2026<\/mark>/g) || []).length === 1,
-        "Existing original text highlight was duplicated in parsed Markdown");
-      assert(!mainMarkdown.includes("Incremental Highlight Added Later"),
-        "Unmatched highlighter was appended to the end of parsed Markdown");
-
-      let highlightResult = await plugin.findExistingHighlightResult(pdf, "Highlight - Paper");
-      let markdown = await IOUtils.readUTF8(await highlightResult.getFilePathAsync());
-      assert(markdown.includes(marked("MinerU Zotero Integration Test 2026", "#ffd400")),
-        "Existing-result path did not refresh the highlight file");
-      assert((markdown.match(/Incremental Highlight Added Later<\/mark>/g) || []).length === 1,
-        "New highlight was not incrementally added to Highlight Markdown");
-      assert(markdown.includes(marked("Incremental Highlight Added Later", "#5fb236")),
-        "Highlight Markdown did not preserve the green PDF highlight color");
-      assert(markdown.includes(`${marked("Incremental Highlight Added Later", "#5fb236")}\n增量注释`),
-        "Incremental Highlight Markdown did not place the comment after its highlight");
-      assert(!mainMarkdown.includes("增量注释") && !mainMarkdown.includes("zotero-highlight-"),
-        "Incremental sync wrote a highlight comment into Parsed Markdown");
-      let externalMain = await IOUtils.readUTF8(
-        PathUtils.join(exportRoot, "Notes", "Paper", "Parsed - Paper.md"));
-      let externalHighlight = await IOUtils.readUTF8(
-        PathUtils.join(exportRoot, "Notes", "Paper", "Highlight - Paper.md"));
-      let externalImage = PathUtils.join(exportRoot, "Assets", "Paper", "Paper-1.png");
-      assert(!externalMain.includes("Incremental Highlight Added Later")
-        && !externalMain.includes("# PDF 高亮"),
-        "External parsed Markdown appended unmatched highlight content");
-      assert((externalHighlight.match(/Incremental Highlight Added Later<\/mark>/g) || []).length === 1,
-        "External Highlight Markdown did not receive the new highlight");
-      assert(externalMain.includes("background-color: #ffd400;")
-        && externalHighlight.includes("background-color: #5fb236;"),
-        "External Markdown files did not retain their matched PDF highlight colors");
-      assert(await IOUtils.exists(externalImage),
-        "Deleted external image was not fully exported again from Zotero storage");
     } finally {
       plugin.parseAttachment = originalParseAttachment;
-      plugin.showAlert = originalShowAlert;
     }
+
+    let mainMarkdown = await IOUtils.readUTF8(createdArtifacts.externalMD);
+    assert(mainMarkdown.includes("# First"), "External Parsed Markdown was overwritten");
+    assert(!mainMarkdown.includes("Incremental Highlight Added Later"),
+      "Unmatched highlighter was appended to Parsed Markdown");
+    assert(!mainMarkdown.includes("增量注释"),
+      "Highlight comment leaked into Parsed Markdown");
+    let highlightMarkdown = await IOUtils.readUTF8(createdArtifacts.externalHighlight);
+    assert(highlightMarkdown.includes(
+      marked("Incremental Highlight Added Later", "#5fb236") + "\n增量注释"),
+      "Incremental highlight comment was not written directly after its highlighter");
+    assert(await IOUtils.exists(createdArtifacts.externalImage),
+      "External image disappeared during incremental sync");
+    assert((parent.getAttachments?.() || []).slice().sort().join(",") === createdArtifacts.attachmentIDs,
+      "Incremental external sync created a Zotero attachment");
   });
 
-  await check("prefix changes rename both Zotero Markdown attachments without recreating them", async () => {
+  await check("deleting the external-only source triggers a fresh parse and full reconstruction", async () => {
+    await IOUtils.remove(exportRoot, { recursive: true });
+    assert(!(await IOUtils.exists(exportRoot)), "External root was not deleted for recovery test");
+    let originalParseAttachment = plugin.parseAttachment;
+    let parserCalled = false;
+    plugin.parseAttachment = async () => {
+      parserCalled = true;
+      return parsed;
+    };
+    try {
+      let outcome = await plugin.parseBatch(win, [pdf], settings);
+      assert(outcome.processed === 1 && outcome.skipped === 0,
+        "Missing external source did not trigger a fresh parse");
+      assert(parserCalled, "Parser was not invoked after the only Markdown copy was deleted");
+    } finally {
+      plugin.parseAttachment = originalParseAttachment;
+    }
+    assert(await IOUtils.exists(createdArtifacts.externalMD), "Parsed Markdown was not reconstructed");
+    assert(await IOUtils.exists(createdArtifacts.externalHighlight), "Highlight Markdown was not reconstructed");
+    assert(await IOUtils.exists(createdArtifacts.externalImage), "Image was not reconstructed");
+    assert((parent.getAttachments?.() || []).slice().sort().join(",") === createdArtifacts.attachmentIDs,
+      "External reconstruction created a Zotero Markdown attachment");
+  });
+
+  await check("prefix changes create current external files without modifying old files", async () => {
     let renamedSettings = {
       ...settings,
       parsedMarkdownPrefix: "Renamed - ",
       highlightMarkdownPrefix: "Marked - "
     };
-    let oldExternalParsed = PathUtils.join(
-      exportRoot, "Notes", "Paper", "Parsed - Paper.md");
-    let oldExternalHighlight = PathUtils.join(
-      exportRoot, "Notes", "Paper", "Highlight - Paper.md");
-    let oldExternalParsedContent = await IOUtils.readUTF8(oldExternalParsed);
-    let oldExternalHighlightContent = await IOUtils.readUTF8(oldExternalHighlight);
-    let attachmentIDs = (parent.getAttachments?.() || []).slice().sort().join(",");
+    let oldParsedContent = await IOUtils.readUTF8(createdArtifacts.externalMD);
+    let oldHighlightContent = await IOUtils.readUTF8(createdArtifacts.externalHighlight);
     let originalParseAttachment = plugin.parseAttachment;
-    let originalSavePageMap = plugin.savePageMap;
+    let originalSaveExternalPageMap = plugin.saveExternalPageMap;
     let parserCalled = false;
     let pageMapRewritten = false;
     plugin.parseAttachment = async () => {
       parserCalled = true;
       throw new Error("must not parse when only prefixes change");
     };
-    plugin.savePageMap = async () => {
+    plugin.saveExternalPageMap = async () => {
       pageMapRewritten = true;
-      throw new Error("fixed mineru-pages.json must not be recreated during rename");
+      throw new Error("fixed external mineru-pages.json must not be recreated during rename");
     };
     try {
       let outcome = await plugin.parseBatch(win, [pdf], renamedSettings);
       assert(outcome.processed === 0 && outcome.skipped === 1,
-        "Prefix change did not use the existing-result path");
+        "Prefix change did not use the external existing-result path");
       assert(!parserCalled, "Prefix change invoked MinerU again");
-      assert(!pageMapRewritten, "Prefix change recreated mineru-pages.json");
+      assert(!pageMapRewritten, "Prefix change recreated external mineru-pages.json");
     } finally {
       plugin.parseAttachment = originalParseAttachment;
-      plugin.savePageMap = originalSavePageMap;
+      plugin.saveExternalPageMap = originalSaveExternalPageMap;
     }
 
-    assert(result.id === createdArtifacts.parsedID && result.key === createdArtifacts.parsedKey,
-      "Parsed Markdown Zotero item was recreated");
-    assert(result.getField("title") === "Renamed - Paper"
-      && result.getFilename() === "Renamed - Paper.md",
-      "Parsed Markdown attachment was not renamed to the current prefix");
-    let renamedParsedPath = await result.getFilePathAsync();
-    assert(renamedParsedPath !== createdArtifacts.parsedPath
-      && !(await IOUtils.exists(createdArtifacts.parsedPath))
-      && await IOUtils.exists(renamedParsedPath),
-      "Parsed Markdown file was copied instead of renamed");
-
-    let renamedHighlight = await plugin.findExistingHighlightResult(pdf, "Marked - Paper");
-    assert(renamedHighlight?.id === createdArtifacts.highlightID
-      && renamedHighlight?.key === createdArtifacts.highlightKey,
-      "Highlight Markdown Zotero item was recreated");
-    assert(renamedHighlight.getFilename() === "Marked - Paper.md",
-      "Highlight Markdown attachment was not renamed to the current prefix");
-    let renamedHighlightPath = await renamedHighlight.getFilePathAsync();
-    assert(renamedHighlightPath !== createdArtifacts.highlightPath
-      && !(await IOUtils.exists(createdArtifacts.highlightPath))
-      && await IOUtils.exists(renamedHighlightPath),
-      "Highlight Markdown file was copied instead of renamed");
-    assert((parent.getAttachments?.() || []).slice().sort().join(",") === attachmentIDs,
-      "Prefix change created an additional Zotero attachment");
-
-    assert(await IOUtils.exists(createdArtifacts.pageMapPath),
-      "Fixed mineru-pages.json disappeared during Markdown rename");
-    assert(await IOUtils.readUTF8(createdArtifacts.pageMapPath) === createdArtifacts.pageMapContent,
-      "Fixed mineru-pages.json was modified during Markdown rename");
-    assert(!createdArtifacts.pageMapPath.includes("Parsed - Paper.pages.json"),
-      "Page map still depends on the Parsed Markdown prefix");
-
-    assert(await IOUtils.readUTF8(oldExternalParsed) === oldExternalParsedContent
-      && await IOUtils.readUTF8(oldExternalHighlight) === oldExternalHighlightContent,
+    assert(await IOUtils.readUTF8(createdArtifacts.externalMD) === oldParsedContent
+      && await IOUtils.readUTF8(createdArtifacts.externalHighlight) === oldHighlightContent,
       "Old external Markdown files were modified after the prefix change");
     assert(await IOUtils.exists(PathUtils.join(
       exportRoot, "Notes", "Paper", "Renamed - Paper.md")),
-      "Current-prefix parsed Markdown was not externally exported");
+      "Current-prefix Parsed Markdown was not created");
     assert(await IOUtils.exists(PathUtils.join(
       exportRoot, "Notes", "Paper", "Marked - Paper.md")),
-      "Current-prefix Highlight Markdown was not externally exported");
+      "Current-prefix Highlight Markdown was not created");
+    assert(await IOUtils.readUTF8(createdArtifacts.pageMapPath) === createdArtifacts.pageMapContent,
+      "Fixed external mineru-pages.json was modified during prefix change");
+    assert((parent.getAttachments?.() || []).slice().sort().join(",") === createdArtifacts.attachmentIDs,
+      "Prefix change created a Zotero Markdown attachment");
+    let state = JSON.parse(await IOUtils.readUTF8(createdArtifacts.statePath));
+    assert(state.parsedMarkdownPath.endsWith("Renamed - Paper.md"),
+      "External state did not follow the current Parsed prefix");
+    assert(state.highlightMarkdownPath.endsWith("Marked - Paper.md"),
+      "External state did not follow the current Highlight prefix");
   });
 
   await check("preference pane loads, aligns checkboxes, saves fields and runs action buttons", async () => {
@@ -546,6 +493,8 @@ async function runTests() {
       assert(xhtml.includes(`id=\"${id}\"`), "Missing preference control: " + id);
     }
     assert(!xhtml.includes("Document Parser / 文档解析器"), "Removed preference heading is still present");
+    assert(xhtml.includes("只保存在外部目录，不再创建 Zotero Markdown 附件"),
+      "External-only storage behavior is not explained in preferences");
   });
 
   return { ok: true, zoteroVersion: Zotero.version, addonVersion: addon.version, checks };

@@ -1,6 +1,6 @@
 # Keep local historical builds out of the repository; publish the current XPI only.
 mineru-to-zotero-*.xpi
-!mineru-to-zotero-0.1.22.xpi
+!mineru-to-zotero-0.1.23.xpi
 
 .DS_Store
 npm-debug.log*

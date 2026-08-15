@@ -114,9 +114,11 @@
       <html:div class="parser-grid">
         <html:label for="export-root-directory">外部导出根目录</html:label>
         <html:div class="path-input-row">
-          <html:input id="export-root-directory" type="text" placeholder="留空时仅保存为 Zotero 附件" />
+          <html:input id="export-root-directory" type="text" placeholder="留空保存到 Zotero；填写后仅保存到外部目录" />
           <html:button id="choose-export-root" type="button">选择…</html:button>
         </html:div>
+        <html:span></html:span>
+        <html:p class="grid-help">填写外部目录后，Markdown 与图片只保存在外部目录，不再创建 Zotero Markdown 附件；外部文件删除后需要重新解析。</html:p>
 
         <html:label for="markdown-save-path">Markdown 保存文件夹</html:label>
         <html:input id="markdown-save-path" type="text" placeholder="MinerU/{filename}" />

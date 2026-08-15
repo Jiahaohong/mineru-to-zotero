@@ -38,6 +38,33 @@ function loadPlugin(overrides = {}) {
   return { plugin: context.MinerUToZotero, prefs };
 }
 
+function virtualFileSystem() {
+  const files = new Map();
+  const directories = new Set();
+  return {
+    files,
+    directories,
+    IOUtils: {
+      exists: async path => files.has(path) || directories.has(path),
+      readUTF8: async path => String(files.get(path)),
+      writeUTF8: async (path, value) => { files.set(path, String(value)); },
+      read: async path => files.get(path),
+      write: async (path, value) => { files.set(path, new Uint8Array(value)); },
+      makeDirectory: async path => { directories.add(path); },
+      remove: async path => { files.delete(path); directories.delete(path); },
+      getChildren: async path => [...files.keys()].filter(candidate =>
+        candidate.startsWith(path + "/") && !candidate.slice(path.length + 1).includes("/"))
+    },
+    PathUtils: {
+      profileDir: "/profile",
+      tempDir: "/tmp",
+      join: (...parts) => parts.join("/").replace(/\/{2,}/g, "/"),
+      parent: value => value.slice(0, value.lastIndexOf("/")) || "/",
+      isAbsolute: value => String(value).startsWith("/")
+    }
+  };
+}
+
 test("collects only PDF child attachments without duplicates", () => {
   const pdf = { id: 2, isAttachment: () => true, getFilename: () => "Paper.PDF" };
   const unsupported = { id: 3, isAttachment: () => true, getFilename: () => "data.zip" };
@@ -81,6 +108,160 @@ test("skips parser invocation when every PDF already has generated Markdown", as
   assert.equal(synchronized, 1);
   assert.match(notification, /未重复解析/);
   assert.match(notification, /已同步 1 个 PDF 的高亮/);
+});
+
+test("stores Markdown, highlights and images only outside Zotero when export root is set", async () => {
+  const vfs = virtualFileSystem();
+  let imported = 0;
+  let parentTagged = false;
+  const { plugin } = loadPlugin({
+    IOUtils: vfs.IOUtils,
+    PathUtils: vfs.PathUtils,
+    Zotero: {
+      Attachments: { importFromFile: async () => { imported++; } }
+    }
+  });
+  const pdf = {
+    id: 2,
+    key: "PDFKEY01",
+    libraryID: 1,
+    getFilename: () => "Paper.pdf",
+    getField: () => "Paper.pdf"
+  };
+  const parent = {
+    getTags: () => parentTagged ? [{ tag: plugin.PARENT_TAG }] : [],
+    addTag: () => { parentTagged = true; },
+    saveTx: async () => {}
+  };
+  plugin.parentItemFor = async () => parent;
+  plugin.buildPDFHighlightPayload = async (_attachment, _body, pages) => ({
+    highlights: [{ text: "Body", color: "#ffd400", pageIndex: 0 }],
+    pages,
+    markdown: "# First\n\n<mark>Body</mark>\ncomment\n"
+  });
+  const settings = {
+    ...plugin.getSettings(),
+    exportRootDirectory: "/export",
+    markdownSavePath: "Notes/{filename}",
+    attachmentSavePath: "Assets/{filename}",
+    attachmentRename: "note-index",
+    exportHighlightsOnly: true
+  };
+  const result = await plugin.saveResult(pdf, {
+    markdown: "Body\n\n![](images/original.png)",
+    images: [{ fileName: "original.png", bytes: new Uint8Array([1, 2, 3]) }],
+    pages: [{ pageIndex: 0, blocks: [{ type: "text", text: "Body" }] }]
+  }, settings);
+
+  assert.equal(result.kind, "external");
+  assert.equal(imported, 0, "External-only mode created a Zotero Markdown attachment");
+  assert.equal(parentTagged, true);
+  assert.ok(vfs.files.has("/export/Notes/Paper/Parsed - Paper.md"));
+  assert.ok(vfs.files.has("/export/Notes/Paper/Highlight - Paper.md"));
+  assert.ok(vfs.files.has("/export/Assets/Paper/Paper-1.png"));
+  assert.match(vfs.files.get("/export/Notes/Paper/Parsed - Paper.md"),
+    /<mark[^>]*>Body<\/mark>/);
+  assert.match(vfs.files.get("/export/Notes/Paper/Parsed - Paper.md"), /!\[\]\(Paper-1\.png\)/);
+  const statePath = "/profile/mineru-to-zotero/state/1-PDFKEY01/state.json";
+  const pageMapPath = "/profile/mineru-to-zotero/state/1-PDFKEY01/mineru-pages.json";
+  assert.ok(vfs.files.has(statePath));
+  assert.ok(vfs.files.has(pageMapPath));
+  assert.doesNotMatch(vfs.files.get(statePath), /<mark>|Body/,
+    "Plugin state duplicated Markdown content");
+});
+
+test("updates an existing external result without parsing or creating Zotero attachments", async () => {
+  const vfs = virtualFileSystem();
+  const { plugin } = loadPlugin({ IOUtils: vfs.IOUtils, PathUtils: vfs.PathUtils });
+  const pdf = {
+    id: 2,
+    key: "PDFKEY02",
+    libraryID: 1,
+    getFilename: () => "Paper.pdf",
+    getField: () => "Paper.pdf"
+  };
+  const oldMarkdown = "Body\n\n![](Paper-1.png)\n";
+  vfs.files.set("/old/Parsed - Paper.md", oldMarkdown);
+  vfs.files.set("/old/images/Paper-1.png", new Uint8Array([1, 2, 3]));
+  vfs.files.set("/profile/mineru-to-zotero/state/1-PDFKEY02/state.json", JSON.stringify({
+    parsedMarkdownPath: "/old/Parsed - Paper.md",
+    imageDirectory: "/old/images"
+  }));
+  vfs.files.set("/profile/mineru-to-zotero/state/1-PDFKEY02/mineru-pages.json",
+    JSON.stringify({ version: 1, pages: [] }));
+  plugin.parentItemFor = async () => null;
+  plugin.findExistingParsedMarkdown = async () => null;
+  plugin.buildPDFHighlightPayload = async () => ({
+    highlights: [{ text: "Body", color: "#5fb236" }],
+    pages: [],
+    markdown: "# First\n\n<mark>Body</mark>\n"
+  });
+  let parsed = false;
+  plugin.parseAttachment = async () => { parsed = true; throw new Error("must not parse"); };
+  plugin.showNotification = () => {};
+  const settings = {
+    ...plugin.getSettings(),
+    exportRootDirectory: "/new",
+    markdownSavePath: "Notes/{filename}",
+    parsedMarkdownPrefix: "Renamed - ",
+    highlightMarkdownPrefix: "Marked - ",
+    attachmentSavePath: "Assets/{filename}",
+    attachmentRename: "note-index",
+    exportHighlightsOnly: true
+  };
+  const outcome = await plugin.parseBatch(null, [pdf], settings);
+
+  assert.equal(outcome.skipped, 1);
+  assert.equal(parsed, false);
+  assert.equal(vfs.files.get("/old/Parsed - Paper.md"), oldMarkdown,
+    "Old external Markdown was modified");
+  assert.ok(vfs.files.has("/new/Notes/Paper/Renamed - Paper.md"));
+  assert.ok(vfs.files.has("/new/Notes/Paper/Marked - Paper.md"));
+  assert.ok(vfs.files.has("/new/Assets/Paper/Paper-1.png"));
+});
+
+test("migrates a legacy Zotero Markdown to external-only storage without deleting it", async () => {
+  const vfs = virtualFileSystem();
+  const { plugin } = loadPlugin({ IOUtils: vfs.IOUtils, PathUtils: vfs.PathUtils });
+  const pdf = {
+    id: 2,
+    key: "PDFKEY03",
+    libraryID: 1,
+    getFilename: () => "Paper.pdf",
+    getField: () => "Paper.pdf"
+  };
+  const internalPath = "/zotero-storage/Parsed - Paper.md";
+  const internalMarkdown = "Body\n\n![](Paper-1.png)\n";
+  vfs.files.set(internalPath, internalMarkdown);
+  vfs.files.set("/zotero-storage/Paper-1.png", new Uint8Array([1, 2, 3]));
+  vfs.files.set("/zotero-storage/mineru-pages.json",
+    JSON.stringify({ version: 1, pages: [{ pageIndex: 0, blocks: [] }] }));
+  const internalAttachment = {
+    key: "INTERNAL",
+    getFilePathAsync: async () => internalPath
+  };
+  plugin.parentItemFor = async () => null;
+  plugin.buildPDFHighlightPayload = async (_attachment, _body, pages) => ({
+    highlights: [{ text: "Body", color: "#ffd400" }],
+    pages,
+    markdown: "# First\n\n<mark>Body</mark>\n"
+  });
+  const settings = {
+    ...plugin.getSettings(),
+    exportRootDirectory: "/export",
+    markdownSavePath: "Notes/{filename}",
+    attachmentSavePath: "Assets/{filename}",
+    attachmentRename: "note-index"
+  };
+  await plugin.migrateInternalResultToExternal(pdf, internalAttachment, settings);
+
+  assert.equal(vfs.files.get(internalPath), internalMarkdown,
+    "Migration modified or deleted the existing Zotero Markdown");
+  assert.ok(vfs.files.has("/export/Notes/Paper/Parsed - Paper.md"));
+  assert.ok(vfs.files.has("/export/Assets/Paper/Paper-1.png"));
+  const state = JSON.parse(vfs.files.get(
+    "/profile/mineru-to-zotero/state/1-PDFKEY03/state.json"));
+  assert.equal(state.migratedFromZoteroAttachmentKey, "INTERNAL");
 });
 
 test("reads and normalizes preferences", () => {

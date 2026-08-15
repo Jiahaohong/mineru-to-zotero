@@ -223,7 +223,7 @@ var MinerUToZoteroPreferences = {
   showSetupGuide() {
     Services.prompt.alert(window, "安装与配置引导 / Setup guide",
       "1. 默认选择 MinerU；填写 Token，或开启无 Token 免费接口。\n" +
-      "2. 如需导出到 Zotero 之外，选择外部导出根目录。\n" +
+      "2. 如需仅保存到 Zotero 之外，选择外部导出根目录；设置后不会创建 Zotero Markdown 附件。\n" +
       "3. Markdown/图片文件夹支持 {filename}、{date}、{noteName}。\n" +
       "4. 点击“检测配置”，再点击“测试当前后端”。\n" +
       "5. 在 Zotero 中右键论文条目或 PDF，选择“转换 PDF 为 Markdown”。");

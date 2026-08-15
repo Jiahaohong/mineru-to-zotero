@@ -247,11 +247,25 @@ var MinerUToZotero = {
     let skipped = [];
     let preflightFailures = [];
     for (let attachment of attachments) {
-      let existing = await this.findExistingParsedMarkdown(attachment);
-      if (existing) {
+      let existingExternal = settings.exportRootDirectory
+        ? await this.findExistingExternalResult(attachment, settings)
+        : null;
+      let existingInternal = existingExternal
+        ? null
+        : await this.findExistingParsedMarkdown(attachment);
+      if (existingExternal || existingInternal) {
         try {
-          let payload = await this.syncHighlightsToParsedMarkdown(
-            attachment, existing, settings);
+          let payload;
+          if (existingExternal) {
+            payload = await this.syncHighlightsToExternalMarkdown(
+              attachment, existingExternal, settings);
+          } else if (settings.exportRootDirectory) {
+            payload = await this.migrateInternalResultToExternal(
+              attachment, existingInternal, settings);
+          } else {
+            payload = await this.syncHighlightsToParsedMarkdown(
+              attachment, existingInternal, settings);
+          }
           if (settings.exportHighlightsOnly) {
             await this.saveHighlightOnlyResult(attachment, settings, payload);
           }
@@ -274,7 +288,7 @@ var MinerUToZotero = {
           preflightFailures.map(item => `${item.name}: ${item.error}`).join("\n")
         : `检测到已有 Markdown，未重复解析；已同步 ${skipped.length} 个 PDF 的高亮。` +
           (settings.exportHighlightsOnly ? "\n独立 Highlight Markdown 也已更新。" : "") +
-          (settings.exportRootDirectory ? "\n外部 Markdown 和图片已按当前设置完整导出。" : "");
+          (settings.exportRootDirectory ? "\n外部唯一存储中的 Markdown 和图片已更新。" : "");
       this.showNotification("MinerU to Zotero", message, preflightFailures.length > 0);
       return { processed: 0, skipped: skipped.length, failures: preflightFailures };
     }
@@ -1065,6 +1079,189 @@ var MinerUToZotero = {
     return parts.length ? PathUtils.join(root, ...parts) : root;
   },
 
+  profileDirectory() {
+    if (PathUtils.profileDir) return PathUtils.profileDir;
+    return Services.dirsvc.get("ProfD", Components.interfaces.nsIFile).path;
+  },
+
+  externalStateDirectory(attachment) {
+    let libraryID = Number.isInteger(attachment?.libraryID) ? attachment.libraryID : 0;
+    let key = MinerUToZoteroCore.sanitizeFileName(
+      String(attachment?.key || attachment?.id || "unknown"));
+    return PathUtils.join(
+      this.profileDirectory(), "mineru-to-zotero", "state", `${libraryID}-${key}`);
+  },
+
+  externalStatePath(attachment) {
+    return PathUtils.join(this.externalStateDirectory(attachment), "state.json");
+  },
+
+  externalPageMapPath(attachment) {
+    return PathUtils.join(this.externalStateDirectory(attachment), "mineru-pages.json");
+  },
+
+  async loadExternalState(attachment) {
+    let path = this.externalStatePath(attachment);
+    if (!(await IOUtils.exists(path))) return null;
+    try {
+      let state = JSON.parse(await IOUtils.readUTF8(path));
+      return state && typeof state === "object" ? state : null;
+    } catch (error) {
+      this.log(`Cannot load external-only state: ${error}`);
+      Zotero.logError(error);
+      return null;
+    }
+  },
+
+  async writeExternalState(attachment, state) {
+    let directory = this.externalStateDirectory(attachment);
+    await IOUtils.makeDirectory(directory, { createAncestors: true });
+    let record = {
+      version: 1,
+      libraryID: Number.isInteger(attachment?.libraryID) ? attachment.libraryID : 0,
+      attachmentKey: String(attachment?.key || ""),
+      sourceFileName: attachment.getFilename?.() || attachment.getField?.("title") || "document.pdf",
+      ...state,
+      updatedAt: new Date().toISOString()
+    };
+    await IOUtils.writeUTF8(this.externalStatePath(attachment), JSON.stringify(record, null, 2));
+    return record;
+  },
+
+  async saveExternalPageMap(attachment, pages) {
+    let path = this.externalPageMapPath(attachment);
+    if (!Array.isArray(pages) || !pages.length) {
+      if (await IOUtils.exists(path)) await IOUtils.remove(path).catch(() => {});
+      return null;
+    }
+    await IOUtils.makeDirectory(this.externalStateDirectory(attachment), { createAncestors: true });
+    await IOUtils.writeUTF8(path, JSON.stringify({ version: 1, pages }));
+    return path;
+  },
+
+  async loadExternalPageMap(attachment) {
+    let path = this.externalPageMapPath(attachment);
+    if (!(await IOUtils.exists(path))) return [];
+    try {
+      let parsed = JSON.parse(await IOUtils.readUTF8(path));
+      return Array.isArray(parsed) ? parsed : Array.isArray(parsed?.pages) ? parsed.pages : [];
+    } catch (error) {
+      this.log(`Cannot load external-only MinerU page map: ${error}`);
+      Zotero.logError(error);
+      return [];
+    }
+  },
+
+  externalResultPaths(attachment, settings) {
+    this.validateSaveSettings(settings);
+    let sourceName = MinerUToZoteroCore.fileStem(
+      attachment.getFilename?.() || attachment.getField?.("title") || "document.pdf");
+    let date = MinerUToZoteroCore.todayStamp();
+    let tokens = { filename: sourceName, noteName: sourceName, date };
+    let markdownFolder = MinerUToZoteroCore.sanitizeRelativePath(
+      MinerUToZoteroCore.resolveTemplate(settings.markdownSavePath, tokens));
+    let imageFolder = MinerUToZoteroCore.sanitizeRelativePath(
+      MinerUToZoteroCore.resolveTemplate(settings.attachmentSavePath, tokens));
+    let markdownDirectory = this.joinRelative(settings.exportRootDirectory, markdownFolder);
+    return {
+      sourceName,
+      date,
+      markdownDirectory,
+      parsedMarkdownPath: PathUtils.join(
+        markdownDirectory, this.resultTitle(attachment, settings) + ".md"),
+      highlightMarkdownPath: PathUtils.join(
+        markdownDirectory, this.highlightResultTitle(attachment, settings) + ".md"),
+      imageDirectory: this.joinRelative(settings.exportRootDirectory, imageFolder)
+    };
+  },
+
+  async findImageDirectoryForMarkdown(markdown, candidates) {
+    let references = MinerUToZoteroCore.collectLocalImageReferences(markdown);
+    let directories = [...new Set((candidates || []).filter(Boolean))];
+    if (!references.length) return directories[0] || null;
+    for (let directory of directories) {
+      let complete = true;
+      for (let reference of references) {
+        let fileName = MinerUToZoteroCore.fileNameFromPath(reference);
+        if (!(await IOUtils.exists(PathUtils.join(directory, fileName)))) {
+          complete = false;
+          break;
+        }
+      }
+      if (complete) return directory;
+    }
+    return null;
+  },
+
+  async findExistingExternalResult(attachment, settings) {
+    if (!settings.exportRootDirectory) return null;
+    let current = this.externalResultPaths(attachment, settings);
+    let state = await this.loadExternalState(attachment);
+    let candidates = [...new Set([
+      state?.parsedMarkdownPath,
+      current.parsedMarkdownPath
+    ].filter(Boolean))];
+    for (let path of candidates) {
+      if (!(await IOUtils.exists(path))) continue;
+      let markdown = await IOUtils.readUTF8(path);
+      let imageDirectory = await this.findImageDirectoryForMarkdown(markdown, [
+        state?.imageDirectory,
+        current.imageDirectory,
+        PathUtils.parent(path)
+      ]);
+      let references = MinerUToZoteroCore.collectLocalImageReferences(markdown);
+      if (references.length && !imageDirectory) continue;
+      return { kind: "external", path, markdown, imageDirectory, state, current };
+    }
+    return null;
+  },
+
+  async copyExternalImages(markdown, sourceDirectory, paths, settings) {
+    let references = MinerUToZoteroCore.collectLocalImageReferences(markdown);
+    if (!references.length) return { markdown, imageCount: 0 };
+    if (!sourceDirectory) {
+      throw new Error("外部 Markdown 引用的图片已丢失，需要重新解析 PDF。");
+    }
+    await IOUtils.makeDirectory(paths.imageDirectory, { createAncestors: true });
+    let replacements = new Map();
+    let usedNames = new Set();
+    let index = 0;
+    for (let reference of references) {
+      let oldName = MinerUToZoteroCore.fileNameFromPath(reference);
+      let sourcePath = PathUtils.join(sourceDirectory, oldName);
+      if (!(await IOUtils.exists(sourcePath))) {
+        throw new Error(`外部图片已丢失 / Missing external image: ${oldName}`);
+      }
+      let finalName = MinerUToZoteroCore.uniqueImageName(
+        MinerUToZoteroCore.buildAttachmentName(settings, {
+          noteName: paths.sourceName,
+          index: ++index,
+          date: paths.date,
+          originalRef: oldName
+        }),
+        usedNames
+      );
+      let targetPath = PathUtils.join(paths.imageDirectory, finalName);
+      if (sourcePath !== targetPath) {
+        await IOUtils.write(targetPath, new Uint8Array(await IOUtils.read(sourcePath)));
+      }
+      replacements.set(reference, finalName);
+      replacements.set(oldName, finalName);
+    }
+    return {
+      markdown: MinerUToZoteroCore.rewriteSavedImageLinks(markdown, replacements),
+      imageCount: references.length
+    };
+  },
+
+  async markParentParsed(attachment) {
+    let parent = await this.parentItemFor(attachment);
+    if (parent && !this.itemHasTag(parent, this.PARENT_TAG)) {
+      parent.addTag(this.PARENT_TAG, 0);
+      await parent.saveTx();
+    }
+  },
+
   async uniqueFilePath(folder, desiredName) {
     let safe = MinerUToZoteroCore.sanitizeFileName(desiredName);
     let dot = safe.lastIndexOf(".");
@@ -1216,6 +1413,139 @@ var MinerUToZotero = {
     };
   },
 
+  async saveExternalOnlyResult(attachment, parsed, settings) {
+    this.validateSaveSettings(settings);
+    let paths = this.externalResultPaths(attachment, settings);
+    let storageResult = this.prepareStorageResult(attachment, parsed, settings);
+    let highlightPayload = await this.buildPDFHighlightPayload(
+      attachment, storageResult.markdown, parsed.pages || []);
+    let inlineResult = MinerUToZoteroCore.applyPDFHighlightsToMarkdown(
+      storageResult.markdown, highlightPayload.highlights, highlightPayload.pages);
+    storageResult.markdown = inlineResult.markdown;
+
+    await IOUtils.makeDirectory(paths.markdownDirectory, { createAncestors: true });
+    if (storageResult.images.length) {
+      await IOUtils.makeDirectory(paths.imageDirectory, { createAncestors: true });
+      await this.saveImages(paths.imageDirectory, storageResult.images);
+    }
+    await IOUtils.writeUTF8(paths.parsedMarkdownPath, storageResult.markdown);
+    await this.saveExternalPageMap(attachment, parsed.pages || []);
+    let previous = await this.loadExternalState(attachment);
+    await this.writeExternalState(attachment, {
+      parser: settings.parser,
+      parsedMarkdownPath: paths.parsedMarkdownPath,
+      highlightMarkdownPath: previous?.highlightMarkdownPath || null,
+      imageDirectory: paths.imageDirectory,
+      parsedMarkdownPrefix: settings.parsedMarkdownPrefix,
+      highlightMarkdownPrefix: settings.highlightMarkdownPrefix
+    });
+    if (settings.exportHighlightsOnly) {
+      await this.saveExternalHighlightOnlyResult(attachment, settings, highlightPayload);
+    }
+    await this.markParentParsed(attachment);
+    this.log(`Saved external-only ${paths.parsedMarkdownPath} (${storageResult.images.length} images)`);
+    return {
+      kind: "external",
+      path: paths.parsedMarkdownPath,
+      markdown: storageResult.markdown,
+      imageDirectory: paths.imageDirectory,
+      highlightPayload,
+      inlineHighlightStats: inlineResult.stats
+    };
+  },
+
+  async syncHighlightsToExternalMarkdown(attachment, existing, settings, payload = null) {
+    let current = existing.markdown === undefined
+      ? await IOUtils.readUTF8(existing.path)
+      : existing.markdown;
+    let pages = await this.loadExternalPageMap(attachment);
+    payload ||= await this.buildPDFHighlightPayload(attachment, current, pages);
+    let inlineResult = MinerUToZoteroCore.applyPDFHighlightsToMarkdown(
+      current, payload.highlights, payload.pages);
+    let paths = this.externalResultPaths(attachment, settings);
+    let copied = await this.copyExternalImages(
+      inlineResult.markdown, existing.imageDirectory, paths, settings);
+    await IOUtils.makeDirectory(paths.markdownDirectory, { createAncestors: true });
+    await IOUtils.writeUTF8(paths.parsedMarkdownPath, copied.markdown);
+    let previous = await this.loadExternalState(attachment);
+    await this.writeExternalState(attachment, {
+      parser: previous?.parser || settings.parser,
+      parsedMarkdownPath: paths.parsedMarkdownPath,
+      highlightMarkdownPath: previous?.highlightMarkdownPath || null,
+      imageDirectory: paths.imageDirectory,
+      parsedMarkdownPrefix: settings.parsedMarkdownPrefix,
+      highlightMarkdownPrefix: settings.highlightMarkdownPrefix
+    });
+    await this.markParentParsed(attachment);
+    this.log(`Synchronized ${payload.highlights.length} PDF highlights to external Markdown`);
+    return {
+      ...payload,
+      externalPath: paths.parsedMarkdownPath,
+      exportedImageCount: copied.imageCount,
+      parsedMarkdown: copied.markdown,
+      inlineHighlightStats: inlineResult.stats
+    };
+  },
+
+  async migrateInternalResultToExternal(attachment, resultAttachment, settings) {
+    let internalPath = resultAttachment.getFilePathAsync
+      ? await resultAttachment.getFilePathAsync()
+      : resultAttachment.getFilePath?.();
+    if (!internalPath) throw new Error("现有 Markdown 文件丢失 / Existing Markdown file is missing.");
+    let current = await IOUtils.readUTF8(internalPath);
+    let pages = await this.loadPageMap(internalPath);
+    let payload = await this.buildPDFHighlightPayload(attachment, current, pages);
+    let inlineResult = MinerUToZoteroCore.applyPDFHighlightsToMarkdown(
+      current, payload.highlights, payload.pages);
+    let paths = this.externalResultPaths(attachment, settings);
+    let copied = await this.copyExternalImages(
+      inlineResult.markdown, PathUtils.parent(internalPath), paths, settings);
+    await IOUtils.makeDirectory(paths.markdownDirectory, { createAncestors: true });
+    await IOUtils.writeUTF8(paths.parsedMarkdownPath, copied.markdown);
+    await this.saveExternalPageMap(attachment, pages);
+    await this.writeExternalState(attachment, {
+      parser: settings.parser,
+      parsedMarkdownPath: paths.parsedMarkdownPath,
+      highlightMarkdownPath: null,
+      imageDirectory: paths.imageDirectory,
+      parsedMarkdownPrefix: settings.parsedMarkdownPrefix,
+      highlightMarkdownPrefix: settings.highlightMarkdownPrefix,
+      migratedFromZoteroAttachmentKey: resultAttachment.key || null
+    });
+    await this.markParentParsed(attachment);
+    this.log(`Migrated existing Zotero Markdown to external-only storage: ${paths.parsedMarkdownPath}`);
+    return {
+      ...payload,
+      externalPath: paths.parsedMarkdownPath,
+      exportedImageCount: copied.imageCount,
+      parsedMarkdown: copied.markdown,
+      inlineHighlightStats: inlineResult.stats
+    };
+  },
+
+  async saveExternalHighlightOnlyResult(attachment, settings, payload = null) {
+    payload ||= await this.buildPDFHighlightPayload(attachment);
+    let paths = this.externalResultPaths(attachment, settings);
+    await IOUtils.makeDirectory(paths.markdownDirectory, { createAncestors: true });
+    await IOUtils.writeUTF8(paths.highlightMarkdownPath, payload.markdown);
+    let previous = await this.loadExternalState(attachment);
+    await this.writeExternalState(attachment, {
+      ...(previous || {}),
+      parsedMarkdownPath: previous?.parsedMarkdownPath || paths.parsedMarkdownPath,
+      highlightMarkdownPath: paths.highlightMarkdownPath,
+      imageDirectory: previous?.imageDirectory || paths.imageDirectory,
+      parsedMarkdownPrefix: settings.parsedMarkdownPrefix,
+      highlightMarkdownPrefix: settings.highlightMarkdownPrefix
+    });
+    this.log(`Saved external-only highlight Markdown: ${paths.highlightMarkdownPath}`);
+    return {
+      attachment: null,
+      externalPath: paths.highlightMarkdownPath,
+      markdown: payload.markdown,
+      highlightCount: payload.highlights.length
+    };
+  },
+
   async exportStoredParsedResult(attachment, resultAttachment, settings, markdown = null) {
     if (!settings.exportRootDirectory) return null;
     this.validateSaveSettings(settings);
@@ -1357,6 +1687,9 @@ var MinerUToZotero = {
   },
 
   async saveHighlightOnlyResult(attachment, settings, payload = null) {
+    if (settings.exportRootDirectory) {
+      return this.saveExternalHighlightOnlyResult(attachment, settings, payload);
+    }
     payload ||= await this.buildPDFHighlightPayload(attachment);
     let { highlights, markdown } = payload;
     let title = this.highlightResultTitle(attachment, settings);
@@ -1426,6 +1759,9 @@ var MinerUToZotero = {
   },
 
   async saveResult(attachment, parsed, settings) {
+    if (settings.exportRootDirectory) {
+      return this.saveExternalOnlyResult(attachment, parsed, settings);
+    }
     this.validateSaveSettings(settings);
     let storageResult = this.prepareStorageResult(attachment, parsed, settings);
     let highlightPayload = await this.buildPDFHighlightPayload(
@@ -1496,7 +1832,9 @@ var MinerUToZotero = {
       `解析 Markdown 前缀 / parsed prefix: ${settings.parsedMarkdownPrefix || "（空）/ empty"}`,
       `高亮 Markdown 前缀 / highlight prefix: ${settings.highlightMarkdownPrefix || "（空）/ empty"}`,
       `图片文件夹 / folder: ${settings.attachmentSavePath}`,
-      `外部导出 / external export: ${settings.exportRootDirectory || "关闭 / disabled"}`
+      `保存模式 / storage: ${settings.exportRootDirectory
+        ? `仅外部目录 / external only (${settings.exportRootDirectory})`
+        : "Zotero 附件 / Zotero attachments"}`
     ];
     switch (settings.parser) {
       case "mineru":
