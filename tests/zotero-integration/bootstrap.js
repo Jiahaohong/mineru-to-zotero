@@ -1,6 +1,6 @@
 const TARGET_ID = "mineru-to-zotero@example.com";
-const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.21.xpi";
-const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-31";
+const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.22.xpi";
+const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-32";
 const RESULT_PATH = TEST_ROOT + "/results.json";
 
 function nsiFile(path) {
@@ -77,7 +77,7 @@ async function runTests() {
   let addon;
   await check("AddonManager installs and activates XPI", async () => {
     addon = await installTarget();
-    assert(addon.version === "0.1.21", "Unexpected installed version: " + addon.version);
+    assert(addon.version === "0.1.22", "Unexpected installed version: " + addon.version);
   });
 
   let { win, plugin } = await waitForTarget();
@@ -253,11 +253,10 @@ async function runTests() {
       "Bracketed citation was split into invalid Markdown highlight markup");
     assert(markdown.includes("background-color: #ffd400;"),
       "Parsed Markdown did not preserve the PDF highlight color");
-    assert(markdown.includes(`[^zotero-highlight-${firstHighlightKey.toLowerCase()}]`)
-      && markdown.includes(`[^zotero-highlight-${firstHighlightKey.toLowerCase()}]: 核心结论`),
-      "Parsed Markdown did not link the highlight to its comment footnote");
-    assert(markdown.includes(`[^zotero-highlight-${citationHighlightKey.toLowerCase()}]: 相关架构引用`),
-      "Parsed Markdown lost the citation highlight comment");
+    assert(!markdown.includes("核心结论") && !markdown.includes("相关架构引用")
+      && !markdown.includes("zotero-highlight-")
+      && !markdown.includes("mineru-to-zotero:highlight-notes"),
+      "Parsed Markdown should not contain PDF highlight comments or footnotes");
     assert(await IOUtils.exists(PathUtils.join(PathUtils.parent(resultPath), "Paper-1.png")), "Stored image missing beside Markdown");
     let pageMapPath = PathUtils.join(PathUtils.parent(resultPath), "mineru-pages.json");
     assert(await IOUtils.exists(pageMapPath), "MinerU page map sidecar was not saved in Zotero storage");
@@ -289,10 +288,12 @@ async function runTests() {
     assert(highlightMarkdown.includes(marked("Attention Residuals [57]", "#ffd400"))
       && !highlightMarkdown.includes("[<mark"),
       "Highlight-only Markdown corrupted a bracketed citation");
-    assert(highlightMarkdown.includes(`${marked("MinerU Zotero Integration Test 2026", "#ffd400")}\n\n**注释：** 核心结论`),
+    assert(highlightMarkdown.includes(`${marked("MinerU Zotero Integration Test 2026", "#ffd400")}\n核心结论`),
       "Highlight-only Markdown did not place the comment after its highlight");
-    assert(highlightMarkdown.includes(`${marked("Attention Residuals [57]", "#ffd400")}\n\n**注释：** 相关架构引用`),
+    assert(highlightMarkdown.includes(`${marked("Attention Residuals [57]", "#ffd400")}\n相关架构引用`),
       "Highlight-only Markdown lost the citation highlight comment");
+    assert(!highlightMarkdown.includes("**注释：**"),
+      "Highlight-only Markdown still adds a formatted comment label");
     assert(!highlightMarkdown.includes("MinerU Zotero Integratlon Test 2026"),
       "Parsed body paragraph leaked into highlight-only Markdown");
     let externalHighlight = PathUtils.join(exportRoot, "Notes", "Paper", "Highlight - Paper.md");
@@ -362,8 +363,10 @@ async function runTests() {
         "New highlight was not incrementally added to Highlight Markdown");
       assert(markdown.includes(marked("Incremental Highlight Added Later", "#5fb236")),
         "Highlight Markdown did not preserve the green PDF highlight color");
-      assert(markdown.includes(`${marked("Incremental Highlight Added Later", "#5fb236")}\n\n**注释：** 增量注释`),
+      assert(markdown.includes(`${marked("Incremental Highlight Added Later", "#5fb236")}\n增量注释`),
         "Incremental Highlight Markdown did not place the comment after its highlight");
+      assert(!mainMarkdown.includes("增量注释") && !mainMarkdown.includes("zotero-highlight-"),
+        "Incremental sync wrote a highlight comment into Parsed Markdown");
       let externalMain = await IOUtils.readUTF8(
         PathUtils.join(exportRoot, "Notes", "Paper", "Parsed - Paper.md"));
       let externalHighlight = await IOUtils.readUTF8(

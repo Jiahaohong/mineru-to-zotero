@@ -62,7 +62,7 @@ var MinerUToZoteroCore = (() => {
     let comment = String(highlight?.comment || "").trim();
     if (!comment) return marked;
     let renderedComment = comment.split(/\r?\n/).map(escapeHighlightHTML).join("\n");
-    return `${marked}\n\n**注释：** ${renderedComment}`;
+    return `${marked}\n${renderedComment}`;
   }
 
   function todayStamp(date = new Date()) {
@@ -445,35 +445,6 @@ var MinerUToZoteroCore = (() => {
       /<mark\b(?=[^>]*\bdata-zotero-highlight=["']true["'])[^>]*>/gi, "");
   }
 
-  function highlightNoteIdentifier(highlight, index, usedIdentifiers) {
-    let raw = String(highlight?.key || highlight?.id || highlight?.sortIndex || index + 1)
-      .normalize("NFKC").toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .replace(/^-+|-+$/g, "") || String(index + 1);
-    let base = `zotero-highlight-${raw}`;
-    let identifier = base;
-    let suffix = 2;
-    while (usedIdentifiers.has(identifier)) identifier = `${base}-${suffix++}`;
-    usedIdentifiers.add(identifier);
-    return identifier;
-  }
-
-  function renderHighlightFootnote(identifier, comment) {
-    let lines = String(comment || "").trim().split(/\r?\n/).map(escapeHighlightHTML);
-    if (!lines[0]) return "";
-    return `[^${identifier}]: ${lines[0]}` +
-      lines.slice(1).map(line => `\n    ${line}`).join("");
-  }
-
-  function highlightNoteReferenceIndex(markdown, range) {
-    let index = range.end;
-    let closingMarkup = String(markdown || "").slice(index).match(/^(?:(?:\*\*|__|~~|[*_]))+/);
-    if (closingMarkup) index += closingMarkup[0].length;
-    let linkTarget = String(markdown || "").slice(index).match(/^\]\([^\n)]*\)/);
-    if (linkTarget) index += linkTarget[0].length;
-    return index;
-  }
-
   function buildMarkdownHighlightProtection(markdown) {
     let source = String(markdown || "");
     let protectedChars = new Uint8Array(source.length);
@@ -652,11 +623,8 @@ var MinerUToZoteroCore = (() => {
     let relaxedDocument = null;
     let occupiedRanges = [];
     let insertions = [];
-    let footnotes = [];
-    let usedNoteIdentifiers = new Set();
     let pages = Array.isArray(pageMap) ? pageMap : [];
-    for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
-      let highlight = items[itemIndex];
+    for (let highlight of items) {
       let range = findHighlightMatchRange(
         exactDocument, buildHighlightSearchIndex(highlight.text), occupiedRanges);
       let method = range ? "exact" : "";
@@ -705,16 +673,6 @@ var MinerUToZoteroCore = (() => {
         insertions.push({ index: segment.end, text: "</mark>", order: 1 });
         insertions.push({ index: segment.start, text: opening, order: 0 });
       }
-      let comment = String(highlight?.comment || "").trim();
-      if (comment) {
-        let identifier = highlightNoteIdentifier(highlight, itemIndex, usedNoteIdentifiers);
-        insertions.push({
-          index: highlightNoteReferenceIndex(source, range),
-          text: `[^${identifier}]`,
-          order: 0
-        });
-        footnotes.push(renderHighlightFootnote(identifier, comment));
-      }
       stats.matched++;
       highlight.inlineMatchMethod = method;
     }
@@ -722,10 +680,6 @@ var MinerUToZoteroCore = (() => {
     let output = source;
     for (let insertion of insertions) {
       output = output.slice(0, insertion.index) + insertion.text + output.slice(insertion.index);
-    }
-    if (footnotes.length) {
-      output = output.trimEnd() + `\n\n${HIGHLIGHT_NOTES_START}\n` +
-        footnotes.join("\n\n") + `\n${HIGHLIGHT_NOTES_END}\n`;
     }
     return { markdown: output, stats };
   }

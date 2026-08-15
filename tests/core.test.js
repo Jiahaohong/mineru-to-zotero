@@ -205,52 +205,38 @@ test("renders highlight-only content without blockquote syntax", () => {
       color: "#ffd400",
       comment: "First line\nSecond line"
     }),
-    `${marked("Annotated highlight")}\n\n**注释：** First line\nSecond line`
+    `${marked("Annotated highlight")}\nFirst line\nSecond line`
   );
   assert.doesNotMatch(core.renderHighlightMarkdown({ text: "No quote" }), /^>/m);
 });
 
-test("links parsed highlights to stable Markdown footnotes and refreshes comments", () => {
+test("keeps comments out of parsed Markdown and removes 0.1.21 footnotes", () => {
   const source = "# Introduction\n\nOriginal highlighted sentence in the body.\n";
-  const first = core.applyPDFHighlightsToMarkdown(source, [{
+  const result = core.applyPDFHighlightsToMarkdown(source, [{
     key: "ABC123XY",
     text: "Original highlighted sentence",
     color: "#ffd400",
     comment: "Important conclusion\nCheck the experiment section"
   }]);
-  assert.ok(first.markdown.includes(
-    `${marked("Original highlighted sentence")}[^zotero-highlight-abc123xy]`));
-  assert.ok(first.markdown.includes(
-    "[^zotero-highlight-abc123xy]: Important conclusion\n    Check the experiment section"));
-  assert.equal((first.markdown.match(/mineru-to-zotero:highlight-notes:start/g) || []).length, 1);
+  assert.ok(result.markdown.includes(marked("Original highlighted sentence")));
+  assert.doesNotMatch(result.markdown, /Important conclusion|Check the experiment section|zotero-highlight-/);
 
-  const updated = core.applyPDFHighlightsToMarkdown(first.markdown, [{
+  const fromVersion021 = result.markdown.trimEnd() + [
+    "[^zotero-highlight-abc123xy]",
+    "",
+    "<!-- mineru-to-zotero:highlight-notes:start -->",
+    "[^zotero-highlight-abc123xy]: Old note",
+    "<!-- mineru-to-zotero:highlight-notes:end -->",
+    ""
+  ].join("\n");
+  const updated = core.applyPDFHighlightsToMarkdown(fromVersion021, [{
     key: "ABC123XY",
     text: "Original highlighted sentence",
     color: "#5fb236",
     comment: "Updated note"
   }]);
-  assert.equal((updated.markdown.match(/\[\^zotero-highlight-abc123xy\]/g) || []).length, 2);
-  assert.ok(updated.markdown.includes("[^zotero-highlight-abc123xy]: Updated note"));
-  assert.doesNotMatch(updated.markdown, /Important conclusion|Check the experiment section/);
+  assert.doesNotMatch(updated.markdown, /zotero-highlight-|Old note|Updated note|highlight-notes/);
   assert.ok(updated.markdown.includes("background-color: #5fb236;"));
-
-  const cleared = core.applyPDFHighlightsToMarkdown(updated.markdown, []).markdown;
-  assert.equal(cleared, source);
-});
-
-test("places a parsed highlight footnote after a Markdown link target", () => {
-  const result = core.applyPDFHighlightsToMarkdown(
-    "Read [Attention Residuals](https://example.com/paper) for details.\n",
-    [{
-      key: "LINKNOTE",
-      text: "Attention Residuals",
-      color: "#f19837",
-      comment: "Related work"
-    }]
-  );
-  assert.ok(result.markdown.includes(
-    `Read [${marked("Attention Residuals", "#f19837")}](https://example.com/paper)[^zotero-highlight-linknote] for details.`));
 });
 
 test("highlights the matched text in place and refreshes its PDF color", () => {
