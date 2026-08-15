@@ -1,0 +1,21 @@
+{
+  "manifest_version": 2,
+  "name": "Document Parser for Zotero",
+  "version": "0.1.20",
+  "description": "Parse Zotero attachments into Markdown with MinerU, markitdown, docling, vision OCR, Baidu OCR, TextIn, or Doc2X",
+  "author": "Jiahaohong",
+  "homepage_url": "https://github.com/Jiahaohong/mineru-to-zotero",
+  "icons": {
+    "16": "icon16.svg",
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "applications": {
+    "zotero": {
+      "id": "mineru-to-zotero@example.com",
+      "update_url": "https://raw.githubusercontent.com/Jiahaohong/mineru-to-zotero/main/updates.json",
+      "strict_min_version": "7.0",
+      "strict_max_version": "9.0.*"
+    }
+  }
+}

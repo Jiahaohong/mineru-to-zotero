@@ -1,0 +1,13 @@
+{
+  "manifest_version": 2,
+  "name": "MinerU to Zotero Integration Harness",
+  "version": "1.0.0",
+  "applications": {
+    "zotero": {
+      "id": "mineru-to-zotero-harness@example.com",
+      "update_url": "https://example.invalid/mineru-to-zotero-harness-updates.json",
+      "strict_min_version": "7.0",
+      "strict_max_version": "9.0.*"
+    }
+  }
+}
