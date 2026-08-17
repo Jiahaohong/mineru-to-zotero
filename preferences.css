@@ -1,24 +1,275 @@
-.pane-container:has(#mineru-to-zotero-prefpane) > h1 { display: none; }
+.pane-container:has(#mineru-to-zotero-prefpane) > h1 {
+  display: none;
+}
 
 .parser-pane {
-  max-width: 780px;
-  padding: 4px 20px 28px;
+  --parser-card-background: color-mix(in srgb, currentColor 5%, transparent);
+  --parser-card-border: color-mix(in srgb, currentColor 9%, transparent);
+  --parser-muted: var(--fill-secondary, color-mix(in srgb, currentColor 66%, transparent));
+  --parser-accent: var(--accent-blue, #2f6feb);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 10px 22px 34px;
   color: var(--fill-primary, inherit);
   font: message-box;
 }
 
-.parser-pane .help, .parser-pane .grid-help { color: var(--fill-secondary, #666); }
-.parser-pane fieldset { margin: 14px 0; padding: 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 6px; }
-.parser-pane legend { padding: 0 6px; font-weight: 600; }
-.parser-grid { display: grid; grid-template-columns: minmax(170px, 230px) minmax(260px, 1fr); gap: 10px 14px; align-items: center; }
-.parser-grid input:not([type="checkbox"]), .parser-grid select, .parser-grid textarea { box-sizing: border-box; width: 100%; }
-.parser-grid input[type="checkbox"] { justify-self: start; margin: 0; }
-.parser-grid textarea { resize: vertical; }
-.grid-help { margin: -6px 0 2px; font-size: 0.92em; line-height: 1.35; }
-.path-input-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.path-input-row input { flex: 1; min-width: 0; }
-.path-input-row button { flex: none; }
-.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-#parser-status { min-height: 1.4em; margin-top: 10px; white-space: pre-wrap; line-height: 1.4; }
-#parser-status.success { color: #1d6e36; }
-#parser-status.error { color: #b03232; }
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 28px;
+  padding: 0;
+  border: 0;
+}
+
+.settings-section[hidden],
+.rename-template-row[hidden] {
+  display: none !important;
+}
+
+.settings-section-general {
+  margin-top: 2px;
+}
+
+.section-heading {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 2px 8px 8px;
+  border: 0;
+  color: var(--fill-primary, inherit);
+  font-size: 1.28em;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.setting-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 38%);
+  gap: 22px;
+  align-items: center;
+  min-width: 0;
+  min-height: 54px;
+  padding: 16px 18px;
+  border: 1px solid var(--parser-card-border);
+  border-radius: 13px;
+  background: var(--parser-card-background);
+}
+
+.setting-card-featured {
+  min-height: 70px;
+}
+
+.setting-card-toggle {
+  min-height: 42px;
+}
+
+.setting-card-textarea {
+  align-items: start;
+}
+
+.setting-copy {
+  min-width: 0;
+}
+
+.setting-title {
+  display: block;
+  margin: 0;
+  color: var(--fill-primary, inherit);
+  font-size: 1.02em;
+  font-weight: 540;
+  line-height: 1.35;
+}
+
+.setting-description {
+  margin: 5px 0 0;
+  color: var(--parser-muted);
+  font-size: 0.92em;
+  line-height: 1.42;
+}
+
+.setting-description code {
+  color: inherit;
+  font-size: 0.94em;
+}
+
+.setting-control {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  min-width: 0;
+}
+
+.setting-control-wide {
+  width: 100%;
+  max-width: 360px;
+}
+
+.setting-control-compact {
+  width: min(100%, 180px);
+}
+
+.setting-control input:not([type="checkbox"]),
+.setting-control select,
+.setting-control textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.setting-control textarea {
+  resize: vertical;
+}
+
+.setting-control-with-unit {
+  gap: 8px;
+}
+
+.setting-control-with-unit span {
+  flex: none;
+  color: var(--parser-muted);
+  font-size: 0.9em;
+}
+
+.control-with-button {
+  gap: 8px;
+}
+
+.control-with-button input {
+  flex: 1 1 auto;
+}
+
+.control-with-button button {
+  flex: none;
+}
+
+.icon-link-button {
+  min-width: 34px;
+  padding-inline: 9px;
+  font-size: 1.15em;
+}
+
+.toggle-control {
+  position: relative;
+  cursor: pointer;
+}
+
+.toggle-control input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toggle-track {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 42px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.toggle-track::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  content: "";
+  transition: transform 120ms ease;
+}
+
+.toggle-control input:checked + .toggle-track {
+  border-color: var(--parser-accent);
+  background: var(--parser-accent);
+}
+
+.toggle-control input:checked + .toggle-track::after {
+  transform: translateX(18px);
+}
+
+.toggle-control input:focus-visible + .toggle-track {
+  outline: 2px solid color-mix(in srgb, var(--parser-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.setting-control button {
+  white-space: nowrap;
+}
+
+.primary-button {
+  font-weight: 600;
+}
+
+#parser-status {
+  box-sizing: border-box;
+  min-height: 1.4em;
+  margin: -12px 4px 0;
+  padding: 0 4px;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+#parser-status:not(:empty) {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--parser-card-background);
+}
+
+#parser-status.success {
+  color: var(--green-70, #1d7a3e);
+}
+
+#parser-status.error {
+  color: var(--red-70, #bd3434);
+}
+
+@media (max-width: 760px) {
+  .parser-pane {
+    padding-inline: 12px;
+  }
+
+  .setting-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .setting-control,
+  .setting-control-wide,
+  .setting-control-compact {
+    justify-self: stretch;
+    width: 100%;
+    max-width: none;
+  }
+
+  .toggle-control {
+    justify-self: start;
+    width: auto;
+  }
+
+  .help-section .setting-control button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle-track,
+  .toggle-track::after {
+    transition: none;
+  }
+}

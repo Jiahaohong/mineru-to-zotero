@@ -130,8 +130,8 @@ var MinerUToZoteroPreferences = {
 
   updateVisibility() {
     let selected = this.$("parser-backend").value;
-    for (let fieldset of document.querySelectorAll("fieldset[data-backend]")) {
-      fieldset.hidden = fieldset.dataset.backend !== selected;
+    for (let section of document.querySelectorAll("[data-backend]")) {
+      section.hidden = section.dataset.backend !== selected;
     }
   },
 
@@ -188,8 +188,13 @@ var MinerUToZoteroPreferences = {
       let picker = new FilePicker();
       picker.init(window, "选择外部导出根目录", picker.modeGetFolder);
       let result = await picker.show();
-      if (result === picker.returnOK && picker.file?.path) {
-        this.$("export-root-directory").value = picker.file.path;
+      if (result !== picker.returnOK) return;
+      // Zotero's FilePicker wrapper returns a path string. Older wrappers may
+      // expose an nsIFile-like object, so retain that form as a fallback.
+      let selectedFile = picker.file;
+      let selected = typeof selectedFile === "string" ? selectedFile : selectedFile?.path;
+      if (selected) {
+        this.$("export-root-directory").value = selected;
         this.autoSaveNow();
       }
     } catch (error) {

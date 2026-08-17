@@ -728,10 +728,12 @@ var MinerUToZoteroCore = (() => {
       let name = imageNamesByEntry.get(resolved);
       return name ? `images/${name}` : url;
     };
-    let output = String(markdown || "").replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_all, alt, raw) => {
-      let target = parseMarkdownImageTarget(raw);
-      return `![${alt}](${rewrite(target.url)}${target.suffix})`;
-    });
+    let output = String(markdown || "").replace(
+      /!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+?)\)/g,
+      (_all, alt, raw) => {
+        let target = parseMarkdownImageTarget(raw);
+        return `![${alt}](${rewrite(target.url)}${target.suffix})`;
+      });
     return output.replace(/<img\b([^>]*?)\bsrc=(["'])([^"']+)\2([^>]*)>/gi,
       (all, before, quote, src, after) => {
         let rewritten = rewrite(src);
@@ -740,16 +742,36 @@ var MinerUToZoteroCore = (() => {
   }
 
   function rewriteSavedImageLinks(markdown, replacements) {
+    let normalizedReplacements = new Map();
+    for (let [source, target] of replacements || []) {
+      let key = normalizeArchiveReference(source).replace(/^\.\//, "");
+      let value = String(target || "").replace(/\\/g, "/");
+      if (!key || !value) continue;
+      normalizedReplacements.set(key, value);
+      normalizedReplacements.set(key.toLowerCase(), value);
+    }
     let lookup = url => {
-      let normalized = normalizeArchiveReference(url);
-      return replacements.get(normalized)
-        || replacements.get(normalized.replace(/^\.\//, ""))
+      let normalized = normalizeArchiveReference(url).replace(/^\.\//, "");
+      return normalizedReplacements.get(normalized)
+        || normalizedReplacements.get(normalized.toLowerCase())
         || url;
     };
-    let output = String(markdown || "").replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_all, alt, raw) => {
-      let target = parseMarkdownImageTarget(raw);
-      return `![${alt}](${lookup(target.url)}${target.suffix})`;
-    });
+    let markdownURL = url => {
+      let value = String(url || "").replace(/\\/g, "/");
+      // CommonMark requires destinations containing whitespace or parentheses
+      // to be enclosed in angle brackets. noteName-based image filenames often
+      // contain these characters, particularly for Windows library filenames.
+      return /[\s()]/.test(value) ? `<${value}>` : value;
+    };
+    let output = String(markdown || "").replace(
+      /!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+?)\)/g,
+      (_all, alt, raw) => {
+        let target = parseMarkdownImageTarget(raw);
+        let rewritten = lookup(target.url);
+        return rewritten === target.url
+          ? _all
+          : `![${alt}](${markdownURL(rewritten)}${target.suffix})`;
+      });
     return output.replace(/<img\b([^>]*?)\bsrc=(["'])([^"']+)\2([^>]*)>/gi,
       (all, before, quote, src, after) => {
         let rewritten = lookup(src);
@@ -769,10 +791,12 @@ var MinerUToZoteroCore = (() => {
         references.push(normalized);
       }
     };
-    String(markdown || "").replace(/!\[[^\]]*\]\(([^)]+)\)/g, (_all, raw) => {
-      add(parseMarkdownImageTarget(raw).url);
-      return _all;
-    }).replace(/<img\b[^>]*?\bsrc=(["'])([^"']+)\1[^>]*>/gi, (_all, _quote, src) => {
+    String(markdown || "").replace(
+      /!\[[^\]]*\]\(((?:[^()]|\([^()]*\))+?)\)/g,
+      (_all, raw) => {
+        add(parseMarkdownImageTarget(raw).url);
+        return _all;
+      }).replace(/<img\b[^>]*?\bsrc=(["'])([^"']+)\1[^>]*>/gi, (_all, _quote, src) => {
       add(src);
       return _all;
     });

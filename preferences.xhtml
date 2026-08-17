@@ -6,168 +6,154 @@
   onload="window.MinerUToZoteroPreferences?.init()"
 >
   <html:div class="parser-pane">
-    <html:fieldset>
-      <html:legend>通用设置 / General</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="parser-backend">解析后端</html:label>
-        <html:select id="parser-backend">
-          <html:option value="mineru">MinerU</html:option>
-          <html:option value="markitdown">markitdown (local)</html:option>
-          <html:option value="docling">docling (local)</html:option>
-          <html:option value="vision">Vision LLM OCR</html:option>
-          <html:option value="baidu">Baidu OCR</html:option>
-          <html:option value="textin">TextIn</html:option>
-          <html:option value="doc2x">Doc2X</html:option>
-        </html:select>
-
-        <html:label for="parser-poll-interval">轮询间隔（秒）</html:label>
-        <html:input id="parser-poll-interval" type="number" min="1" max="60" />
-        <html:label for="parser-timeout">任务超时（秒）</html:label>
-        <html:input id="parser-timeout" type="number" min="10" max="3600" />
-      </html:div>
-    </html:fieldset>
-
-    <html:fieldset data-backend="mineru">
-      <html:legend>MinerU</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="mineru-base-url">API Base URL</html:label>
-        <html:input id="mineru-base-url" type="url" />
-        <html:label for="mineru-token">API Token</html:label>
-        <html:input id="mineru-token" type="password" placeholder="留空使用免费 Agent API" />
-        <html:label for="mineru-free">无 Token 时使用免费接口</html:label>
-        <html:input id="mineru-free" type="checkbox" />
-        <html:label for="mineru-language">语言提示</html:label>
-        <html:input id="mineru-language" type="text" placeholder="ch" />
-        <html:label for="mineru-ocr">OCR</html:label>
-        <html:input id="mineru-ocr" type="checkbox" />
-        <html:label for="mineru-formula">公式识别</html:label>
-        <html:input id="mineru-formula" type="checkbox" />
-        <html:label for="mineru-table">表格识别</html:label>
-        <html:input id="mineru-table" type="checkbox" />
-      </html:div>
-    </html:fieldset>
-
-    <html:fieldset data-backend="markitdown">
-      <html:legend>markitdown</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="markitdown-command">命令或完整路径</html:label>
-        <html:input id="markitdown-command" type="text" placeholder="markitdown" />
-      </html:div>
-      <html:p class="help">需要先安装 <html:code>pip install 'markitdown[all]'</html:code>。</html:p>
-    </html:fieldset>
-
-    <html:fieldset data-backend="docling">
-      <html:legend>docling</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="docling-command">命令或完整路径</html:label>
-        <html:input id="docling-command" type="text" placeholder="docling" />
-      </html:div>
-      <html:p class="help">需要先安装 <html:code>pip install docling</html:code>。</html:p>
-    </html:fieldset>
-
-    <html:fieldset data-backend="vision">
-      <html:legend>Vision LLM OCR</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="vision-base-url">OpenAI-compatible Base URL</html:label>
-        <html:input id="vision-base-url" type="url" />
-        <html:label for="vision-api-key">API Key</html:label>
-        <html:input id="vision-api-key" type="password" />
-        <html:label for="vision-model">Model</html:label>
-        <html:input id="vision-model" type="text" />
-        <html:label for="vision-prompt">Prompt</html:label>
-        <html:textarea id="vision-prompt" rows="4"></html:textarea>
-      </html:div>
-    </html:fieldset>
-
-    <html:fieldset data-backend="baidu">
-      <html:legend>Baidu OCR</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="baidu-api-key">API Key</html:label>
-        <html:input id="baidu-api-key" type="password" />
-        <html:label for="baidu-secret-key">Secret Key</html:label>
-        <html:input id="baidu-secret-key" type="password" />
-        <html:label for="baidu-formula">公式识别</html:label>
-        <html:input id="baidu-formula" type="checkbox" />
-      </html:div>
-    </html:fieldset>
-
-    <html:fieldset data-backend="textin">
-      <html:legend>TextIn</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="textin-app-id">App ID</html:label>
-        <html:input id="textin-app-id" type="password" />
-        <html:label for="textin-secret-code">Secret Code</html:label>
-        <html:input id="textin-secret-code" type="password" />
-      </html:div>
-    </html:fieldset>
-
-    <html:fieldset data-backend="doc2x">
-      <html:legend>Doc2X</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="doc2x-api-key">API Key</html:label>
-        <html:input id="doc2x-api-key" type="password" placeholder="sk-..." />
-      </html:div>
-    </html:fieldset>
-
-    <html:fieldset>
-      <html:legend>保存位置 / Save location</html:legend>
-      <html:div class="parser-grid">
-        <html:label for="export-root-directory">外部导出根目录</html:label>
-        <html:div class="path-input-row">
-          <html:input id="export-root-directory" type="text" placeholder="留空保存到 Zotero；填写后仅保存到外部目录" />
-          <html:button id="choose-export-root" type="button">选择…</html:button>
+    <html:section class="settings-section settings-section-general" aria-label="通用设置">
+      <html:div class="setting-card setting-card-featured">
+        <html:div class="setting-copy">
+          <html:label class="setting-title" for="parser-backend">解析后端 / Parser backend</html:label>
+          <html:p class="setting-description">选择文档解析方式。MinerU 和 OCR 服务使用云端 API；markitdown、docling 调用本地 CLI。</html:p>
         </html:div>
-        <html:span></html:span>
-        <html:p class="grid-help">填写外部目录后，Markdown 与图片只保存在外部目录，不再创建 Zotero Markdown 附件；外部文件删除后需要重新解析。</html:p>
-
-        <html:label for="markdown-save-path">Markdown 保存文件夹</html:label>
-        <html:input id="markdown-save-path" type="text" placeholder="MinerU/{filename}" />
-        <html:span></html:span>
-        <html:p class="grid-help">支持 {filename}（原 PDF 文件名，不含扩展名）和 {date}（YYYY-MM-DD）。</html:p>
-
-        <html:label for="parsed-markdown-prefix">MinerU 解析 Markdown 文件名前缀</html:label>
-        <html:input id="parsed-markdown-prefix" type="text" placeholder="Parsed - " />
-        <html:span></html:span>
-        <html:p class="grid-help">例如填写 <html:code>Parsed - </html:code> 后，将生成 <html:code>Parsed - {Paper}.md</html:code>。</html:p>
-
-        <html:label for="highlight-markdown-prefix">高亮 Markdown 文件名前缀</html:label>
-        <html:input id="highlight-markdown-prefix" type="text" placeholder="Highlight - " />
-        <html:span></html:span>
-        <html:p class="grid-help">默认为 <html:code>Highlight - </html:code>，允许留空。</html:p>
-
-        <html:label for="attachment-save-path">图片附件保存文件夹</html:label>
-        <html:input id="attachment-save-path" type="text" placeholder="MinerU/{filename}/images" />
-        <html:span></html:span>
-        <html:p class="grid-help">支持 {filename}、{date} 和 {noteName}。</html:p>
-
-        <html:label for="attachment-rename">图片附件重命名</html:label>
-        <html:select id="attachment-rename">
-          <html:option value="keep">保留原名 / Keep original</html:option>
-          <html:option value="note-index">{noteName}-{序号} / note-index</html:option>
-          <html:option value="date-index">{date}-{序号} / date-index</html:option>
-          <html:option value="custom">自定义模板 / Custom template</html:option>
-        </html:select>
-
-        <html:label class="rename-template-row" for="attachment-rename-template">重命名模板</html:label>
-        <html:input class="rename-template-row" id="attachment-rename-template" type="text" placeholder="{noteName}-{index}.{ext}" />
-        <html:span class="rename-template-row"></html:span>
-        <html:p class="grid-help rename-template-row">支持 {noteName}、{index}、{date} 和 {ext}。</html:p>
-
-        <html:label for="export-highlights-only">额外导出仅高亮的内容</html:label>
-        <html:input id="export-highlights-only" type="checkbox" />
-        <html:span></html:span>
-        <html:p class="grid-help">按上方高亮 Markdown 文件名前缀生成文件，仅保留 PDF 高亮，并按 PDF 大纲章节组织。</html:p>
+        <html:div class="setting-control setting-control-wide">
+          <html:select id="parser-backend">
+            <html:option value="mineru">MinerU（云端 / cloud）</html:option>
+            <html:option value="markitdown">markitdown（本地 CLI / local）</html:option>
+            <html:option value="docling">docling（本地 CLI / local）</html:option>
+            <html:option value="vision">视觉 LLM OCR / Vision</html:option>
+            <html:option value="baidu">百度 OCR / Baidu</html:option>
+            <html:option value="textin">TextIn 合合</html:option>
+            <html:option value="doc2x">Doc2X</html:option>
+          </html:select>
+        </html:div>
       </html:div>
-    </html:fieldset>
 
-    <html:div class="actions">
-      <html:button id="parser-save" type="button">保存设置 / Save settings</html:button>
-      <html:button id="parser-test" type="button">测试当前后端 / Test connection</html:button>
-      <html:button id="parser-diagnostics" type="button">检测配置 / Check configuration</html:button>
-      <html:button id="parser-guide" type="button">配置引导 / Setup guide</html:button>
-      <html:button id="parser-docs" type="button">MinerU API 文档</html:button>
-    </html:div>
-    <html:p class="help">所有设置修改后会自动保存；“保存设置”按钮可用于手动确认。</html:p>
-    <html:div id="parser-status" role="status"></html:div>
+      <html:div class="setting-card">
+        <html:div class="setting-copy">
+          <html:label class="setting-title" for="parser-poll-interval">轮询间隔 / Poll interval</html:label>
+          <html:p class="setting-description">检查云端解析任务状态的时间间隔，单位为秒。</html:p>
+        </html:div>
+        <html:div class="setting-control setting-control-compact setting-control-with-unit">
+          <html:input id="parser-poll-interval" type="number" min="1" max="60" />
+          <html:span>秒</html:span>
+        </html:div>
+      </html:div>
+
+      <html:div class="setting-card">
+        <html:div class="setting-copy">
+          <html:label class="setting-title" for="parser-timeout">任务超时 / Task timeout</html:label>
+          <html:p class="setting-description">超过此时间仍未完成时停止等待，单位为秒。</html:p>
+        </html:div>
+        <html:div class="setting-control setting-control-compact setting-control-with-unit">
+          <html:input id="parser-timeout" type="number" min="10" max="3600" />
+          <html:span>秒</html:span>
+        </html:div>
+      </html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="mineru">
+      <html:h2 class="section-heading">MinerU</html:h2>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-base-url">API 地址 / Base URL</html:label><html:p class="setting-description">MinerU API 服务地址，通常无需修改。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide"><html:input id="mineru-base-url" type="url" /></html:div>
+      </html:div>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-token">API Token</html:label><html:p class="setting-description">可选。填写后使用 Precision API 并提取图片；留空时可使用免费 Agent API。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide control-with-button"><html:input id="mineru-token" type="password" placeholder="Bearer token ..." /><html:button id="parser-docs" class="icon-link-button" type="button" title="MinerU API 文档">↗</html:button></html:div>
+      </html:div>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-free">无 Token 时使用免费模式 / Use free mode when no token</html:label><html:p class="setting-description">未填写 Token 时自动回退到免费的 Agent API；关闭后将直接报错。</html:p></html:div>
+        <html:label class="setting-control toggle-control" for="mineru-free"><html:input id="mineru-free" type="checkbox" /><html:span class="toggle-track" aria-hidden="true"></html:span></html:label>
+      </html:div>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-language">文档语言 / Document language</html:label><html:p class="setting-description">MinerU language 字段，例如 ch（中文）、en（英文）。</html:p></html:div>
+        <html:div class="setting-control setting-control-compact"><html:input id="mineru-language" type="text" placeholder="ch" /></html:div>
+      </html:div>
+      <html:div class="setting-card setting-card-toggle">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-ocr">启用 OCR / Enable OCR</html:label></html:div>
+        <html:label class="setting-control toggle-control" for="mineru-ocr"><html:input id="mineru-ocr" type="checkbox" /><html:span class="toggle-track" aria-hidden="true"></html:span></html:label>
+      </html:div>
+      <html:div class="setting-card setting-card-toggle">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-formula">公式识别 / Formula recognition</html:label></html:div>
+        <html:label class="setting-control toggle-control" for="mineru-formula"><html:input id="mineru-formula" type="checkbox" /><html:span class="toggle-track" aria-hidden="true"></html:span></html:label>
+      </html:div>
+      <html:div class="setting-card setting-card-toggle">
+        <html:div class="setting-copy"><html:label class="setting-title" for="mineru-table">表格识别 / Table recognition</html:label></html:div>
+        <html:label class="setting-control toggle-control" for="mineru-table"><html:input id="mineru-table" type="checkbox" /><html:span class="toggle-track" aria-hidden="true"></html:span></html:label>
+      </html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="markitdown">
+      <html:h2 class="section-heading">markitdown</html:h2>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="markitdown-command">markitdown 命令 / Command</html:label><html:p class="setting-description">本地命令或完整路径。需先安装 <html:code>pip install 'markitdown[all]'</html:code>，且不会提取图片。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide"><html:input id="markitdown-command" type="text" placeholder="markitdown" /></html:div>
+      </html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="docling">
+      <html:h2 class="section-heading">docling</html:h2>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="docling-command">docling 命令 / Command</html:label><html:p class="setting-description">本地命令或完整路径。需先安装 <html:code>pip install docling</html:code>。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide"><html:input id="docling-command" type="text" placeholder="docling" /></html:div>
+      </html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="vision">
+      <html:h2 class="section-heading">视觉 LLM OCR / Vision LLM OCR</html:h2>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="vision-base-url">API 地址 / Base URL</html:label><html:p class="setting-description">OpenAI-compatible API 地址。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="vision-base-url" type="url" /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="vision-api-key">API Key</html:label><html:p class="setting-description">视觉模型服务的访问密钥。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="vision-api-key" type="password" /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="vision-model">模型 / Model</html:label><html:p class="setting-description">支持图片输入的模型名称。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="vision-model" type="text" /></html:div></html:div>
+      <html:div class="setting-card setting-card-textarea"><html:div class="setting-copy"><html:label class="setting-title" for="vision-prompt">提示词 / Prompt</html:label><html:p class="setting-description">控制视觉模型如何将图片转换为 Markdown。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:textarea id="vision-prompt" rows="4"></html:textarea></html:div></html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="baidu">
+      <html:h2 class="section-heading">百度 OCR / Baidu OCR</html:h2>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="baidu-api-key">API Key</html:label><html:p class="setting-description">百度智能云文档解析 API Key。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="baidu-api-key" type="password" /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="baidu-secret-key">Secret Key</html:label><html:p class="setting-description">与 API Key 配套的 Secret Key。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="baidu-secret-key" type="password" /></html:div></html:div>
+      <html:div class="setting-card setting-card-toggle"><html:div class="setting-copy"><html:label class="setting-title" for="baidu-formula">公式识别 / Formula recognition</html:label></html:div><html:label class="setting-control toggle-control" for="baidu-formula"><html:input id="baidu-formula" type="checkbox" /><html:span class="toggle-track" aria-hidden="true"></html:span></html:label></html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="textin">
+      <html:h2 class="section-heading">TextIn 合合</html:h2>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="textin-app-id">App ID</html:label><html:p class="setting-description">TextIn 文档解析服务的 App ID。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="textin-app-id" type="password" /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="textin-secret-code">Secret Code</html:label><html:p class="setting-description">TextIn 文档解析服务的 Secret Code。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="textin-secret-code" type="password" /></html:div></html:div>
+    </html:section>
+
+    <html:section class="settings-section backend-section" data-backend="doc2x">
+      <html:h2 class="section-heading">Doc2X</html:h2>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="doc2x-api-key">API Key</html:label><html:p class="setting-description">Doc2X 文档解析服务的访问密钥。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="doc2x-api-key" type="password" placeholder="sk-..." /></html:div></html:div>
+    </html:section>
+
+    <html:section class="settings-section" aria-labelledby="save-location-heading">
+      <html:h2 id="save-location-heading" class="section-heading">保存位置 / Save location</html:h2>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="export-root-directory">外部导出根目录 / External export root</html:label><html:p class="setting-description">留空时保存为 Zotero 附件；填写后 Markdown 与图片只保存在外部目录，不再创建 Zotero Markdown 附件。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide control-with-button"><html:input id="export-root-directory" type="text" placeholder="留空保存到 Zotero" /><html:button id="choose-export-root" type="button">选择…</html:button></html:div>
+      </html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="markdown-save-path">Markdown 保存文件夹 / Markdown folder</html:label><html:p class="setting-description">支持 {filename}（原 PDF 文件名）和 {date}（YYYY-MM-DD）。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="markdown-save-path" type="text" placeholder="MinerU/{filename}" /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="parsed-markdown-prefix">解析 Markdown 前缀 / Parsed Markdown prefix</html:label><html:p class="setting-description">例如 <html:code>Parsed - </html:code> 将生成 <html:code>Parsed - Paper.md</html:code>，允许留空。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="parsed-markdown-prefix" type="text" placeholder="Parsed - " /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="highlight-markdown-prefix">高亮 Markdown 前缀 / Highlight prefix</html:label><html:p class="setting-description">默认 <html:code>Highlight - </html:code>，用于仅高亮 Markdown 文件。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="highlight-markdown-prefix" type="text" placeholder="Highlight - " /></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:label class="setting-title" for="attachment-save-path">图片附件保存文件夹 / Attachment folder</html:label><html:p class="setting-description">支持 {filename}、{date} 和 {noteName}。</html:p></html:div><html:div class="setting-control setting-control-wide"><html:input id="attachment-save-path" type="text" placeholder="MinerU/{filename}/images" /></html:div></html:div>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="attachment-rename">图片附件重命名 / Attachment rename</html:label><html:p class="setting-description">设置提取图片的文件名格式。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide"><html:select id="attachment-rename"><html:option value="keep">保留原名 / Keep original</html:option><html:option value="note-index">{noteName}-{序号} / note-index</html:option><html:option value="date-index">{date}-{序号} / date-index</html:option><html:option value="custom">自定义模板 / Custom template</html:option></html:select></html:div>
+      </html:div>
+      <html:div class="setting-card rename-template-row">
+        <html:div class="setting-copy"><html:label class="setting-title" for="attachment-rename-template">重命名模板 / Rename template</html:label><html:p class="setting-description">支持 {noteName}、{index}、{date} 和 {ext}。</html:p></html:div>
+        <html:div class="setting-control setting-control-wide"><html:input class="rename-template-row" id="attachment-rename-template" type="text" placeholder="{noteName}-{index}.{ext}" /></html:div>
+      </html:div>
+      <html:div class="setting-card">
+        <html:div class="setting-copy"><html:label class="setting-title" for="export-highlights-only">额外导出仅高亮内容 / Export highlights only</html:label><html:p class="setting-description">生成独立高亮 Markdown，保留 PDF 大纲并将高亮放入对应章节。</html:p></html:div>
+        <html:label class="setting-control toggle-control" for="export-highlights-only"><html:input id="export-highlights-only" type="checkbox" /><html:span class="toggle-track" aria-hidden="true"></html:span></html:label>
+      </html:div>
+    </html:section>
+
+    <html:section class="settings-section help-section" aria-labelledby="help-heading">
+      <html:h2 id="help-heading" class="section-heading">帮助 / Help</html:h2>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:span class="setting-title">测试当前后端 / Test connection</html:span><html:p class="setting-description">检查当前选择的解析后端是否能够正常连接或运行。</html:p></html:div><html:div class="setting-control"><html:button id="parser-test" type="button">测试 / Test</html:button></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:span class="setting-title">检测配置 / Check configuration</html:span><html:p class="setting-description">校验凭据、免费模式、本地 CLI 和保存路径。</html:p></html:div><html:div class="setting-control"><html:button id="parser-diagnostics" type="button">检测 / Check</html:button></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:span class="setting-title">安装与配置引导 / Setup guide</html:span><html:p class="setting-description">查看解析后端、保存路径和常用配置说明。</html:p></html:div><html:div class="setting-control"><html:button id="parser-guide" type="button">打开引导 / Open guide</html:button></html:div></html:div>
+      <html:div class="setting-card"><html:div class="setting-copy"><html:span class="setting-title">保存设置 / Save settings</html:span><html:p class="setting-description">所有修改都会自动保存，也可以点击按钮手动确认。</html:p></html:div><html:div class="setting-control"><html:button id="parser-save" class="primary-button" type="button">保存 / Save</html:button></html:div></html:div>
+    </html:section>
+
+    <html:div id="parser-status" role="status" aria-live="polite"></html:div>
   </html:div>
 </vbox>

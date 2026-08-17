@@ -488,11 +488,11 @@ test("registers conversion as a first-level MenuManager item", () => {
   assert.equal(visibleLabel, "将PDF解析为Markdown文件");
 });
 
-test("renames extracted images and rewrites Markdown for Zotero storage", () => {
+test("renames extracted images and rewrites Windows-style Markdown references", () => {
   const { plugin } = loadPlugin();
-  const attachment = { getFilename: () => "Paper.pdf" };
+  const attachment = { getFilename: () => "Kimi K3 (Draft).pdf" };
   const parsed = {
-    markdown: "![](images/a.png)\n<img src='images/b.jpg'>",
+    markdown: "![](images\\a.png)\n<img src='IMAGES\\B.JPG'>",
     images: [
       { fileName: "a.png", bytes: new Uint8Array([1]) },
       { fileName: "b.jpg", bytes: new Uint8Array([2]) }
@@ -502,10 +502,10 @@ test("renames extracted images and rewrites Markdown for Zotero storage", () => 
     attachmentRename: "note-index",
     attachmentRenameTemplate: "{noteName}-{index}.{ext}"
   });
-  assert.equal(result.images[0].fileName, "Paper-1.png");
-  assert.equal(result.images[1].fileName, "Paper-2.jpg");
-  assert.match(result.markdown, /^!\[\]\(Paper-1\.png\)/);
-  assert.match(result.markdown, /src='Paper-2\.jpg'/);
+  assert.equal(result.images[0].fileName, "Kimi K3 (Draft)-1.png");
+  assert.equal(result.images[1].fileName, "Kimi K3 (Draft)-2.jpg");
+  assert.match(result.markdown, /^!\[\]\(<Kimi K3 \(Draft\)-1\.png>\)/);
+  assert.match(result.markdown, /src='Kimi K3 \(Draft\)-2\.jpg'/);
   assert.doesNotMatch(result.markdown, /images\//);
 });
 

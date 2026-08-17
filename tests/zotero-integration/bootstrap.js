@@ -1,6 +1,6 @@
 const TARGET_ID = "mineru-to-zotero@example.com";
-const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.23.xpi";
-const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-34";
+const TARGET_XPI = "/Users/hongjiahao/code/codex/zotero-highlight-project/mineru-to-zotero/mineru-to-zotero-0.1.24.xpi";
+const TEST_ROOT = "/private/tmp/mineru-to-zotero-z9-test-35";
 const RESULT_PATH = TEST_ROOT + "/results.json";
 
 function nsiFile(path) {
@@ -77,7 +77,7 @@ async function runTests() {
   let addon;
   await check("AddonManager installs and activates XPI", async () => {
     addon = await installTarget();
-    assert(addon.version === "0.1.23", "Unexpected installed version: " + addon.version);
+    assert(addon.version === "0.1.24", "Unexpected installed version: " + addon.version);
   });
 
   let { win, plugin } = await waitForTarget();
@@ -463,9 +463,12 @@ async function runTests() {
     assert(container.querySelector("#parser-status").textContent.includes("已自动保存"),
       "Automatic-save status was not shown");
     assert(!container.querySelector("#attachment-rename-template").hidden, "Custom rename template did not appear");
-    let checkboxes = [...container.querySelectorAll('.parser-grid input[type="checkbox"]')];
-    assert(checkboxes.length && checkboxes.every(box => prefWindow.getComputedStyle(box).justifySelf === "start"),
-      "Checkbox is not left-aligned");
+    let toggles = [...container.querySelectorAll(".toggle-control")];
+    let expectedToggleAlignment = prefWindow.matchMedia("(max-width: 760px)").matches
+      ? "start" : "end";
+    assert(toggles.length && toggles.every(toggle =>
+      prefWindow.getComputedStyle(toggle).justifySelf === expectedToggleAlignment),
+    "Card toggle controls are not aligned for the current pane width");
 
     let diagnosticsButton = container.querySelector("#parser-diagnostics");
     diagnosticsButton.click();

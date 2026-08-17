@@ -63,6 +63,23 @@ test("rewrites renamed saved image targets", () => {
   );
 });
 
+test("rewrites Windows image paths and protects note-name filenames in Markdown", () => {
+  const replacements = new Map([
+    ["images/figure one.png", "Kimi K3 (Draft)-1.png"]
+  ]);
+  assert.equal(
+    core.rewriteSavedImageLinks(
+      "![](images\\figure%20one.png)\n<img src='IMAGES\\FIGURE%20ONE.PNG'>",
+      replacements
+    ),
+    "![](<Kimi K3 (Draft)-1.png>)\n<img src='Kimi K3 (Draft)-1.png'>"
+  );
+  assert.deepEqual(
+    core.collectLocalImageReferences("![](<Kimi K3 (Draft)-1.png>)"),
+    ["Kimi K3 (Draft)-1.png"]
+  );
+});
+
 test("collects unique local Markdown and HTML image references", () => {
   const markdown = [
     "![](Paper-1.png)",
